@@ -411,9 +411,15 @@ class _Hud extends StatelessWidget {
                         dim: hud.planeHigh,
                         faint: hud.quiet,
                         from: const Offset(-0.3, 0),
-                        // Pas plus large qu'il ne faut : la prochaine étape se coupe plutôt que d'élargir le panneau.
+                        // Compact, mais il grandit avec les textes du téléphone : agrandis dans les réglages,
+                        // « Air Congo » et « avion actuel » restaient coupés. Jamais plus de la moitié de l'écran.
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 290),
+                          constraints: BoxConstraints(
+                            maxWidth: math.min(
+                              MediaQuery.textScalerOf(context).scale(290),
+                              MediaQuery.sizeOf(context).width * 0.5,
+                            ),
+                          ),
                           child: _YearPanel(hud: hud),
                         ),
                       ),
@@ -698,6 +704,14 @@ class _YearPanel extends StatelessWidget {
     ),
   );
 
+  /// Le nom court de la compagnie : « avion actuel » dit déjà de quoi il s'agit.
+  static String _short(String airline) => switch (airline) {
+    'Lignes Aériennes Congolaises' => 'LAC',
+    'Hewa Bora Airways' => 'Hewa Bora',
+    'Premier avion · Sabena' => 'Sabena',
+    _ => airline,
+  };
+
   static Widget _bar() => Container(
     width: 1,
     height: 22,
@@ -725,12 +739,17 @@ class _YearPanel extends StatelessWidget {
             ],
           ),
           _bar(),
+          // Faute de place, le nom rapetisse au lieu d'être coupé ; « avion actuel » garde sa taille.
           Flexible(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _big(hud.airline, color: ChachaColors.yellow, size: 13),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _big(_short(hud.airline), color: ChachaColors.yellow, size: 13),
+                ),
                 _small('avion actuel'),
               ],
             ),
