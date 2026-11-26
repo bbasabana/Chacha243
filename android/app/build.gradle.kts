@@ -52,6 +52,11 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (keyFile.exists()) "release" else "debug")
+            // R8 : le code Android inutile part, le reste est compacté. L'appli est plus légère
+            // et prend moins de mémoire (Google Play le recommande).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }

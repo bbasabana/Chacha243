@@ -3,7 +3,6 @@ import 'dart:io' show Platform;
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 /// Les rappels du jeu, préparés sur le téléphone : rien ne passe par un serveur.
@@ -62,7 +61,8 @@ class Reminders {
   /// Une erreur de rappel ne doit jamais gêner le jeu.
   static Future<void> start() async {
     try {
-      tz.initializeTimeZones();
+      // Les rappels sont donnés en heure UTC : pas besoin de charger la carte des fuseaux du monde entier,
+      // un gros calcul qui bloquait le téléphone au lancement.
       await _plugin.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher_monochrome'),

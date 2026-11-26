@@ -46,7 +46,9 @@ Future<void> main() async {
   lockLandscape();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runApp(const Chacha243App());
-  if (!kIsWeb) Reminders.start();
+  // Les rappels attendent que le jeu soit affiché : programmer les notifications occupe Android,
+  // et au lancement, le téléphone doit d'abord répondre au joueur.
+  if (!kIsWeb) Future.delayed(const Duration(seconds: 5), Reminders.start);
 }
 
 /// Gardé en vie tant que l'app tourne.
