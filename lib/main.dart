@@ -21,6 +21,12 @@ import 'ui/onboarding_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Android ne rend la main au joueur qu'une fois la première image du jeu dessinée. Si on attend le serveur
+  // avant de dessiner (réseau lent), un doigt posé sur l'écran pendant 5 secondes fait dire au téléphone
+  // que l'appli ne répond plus. On dessine donc tout de suite l'écran de départ, puis on prépare le reste.
+  lockLandscape();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  runApp(const _Boot());
   await loadProfile();
   await Onboarding.load();
   // Réinstallé ? Le nom du pilote et son point de reprise reviennent depuis le serveur.
@@ -43,8 +49,6 @@ Future<void> main() async {
   Ads.load();
   // Les succès gagnés hors connexion (ou avant Play Jeux) partent dès que le joueur y est connecté.
   PlayGames.check().then((_) => Achievements.sync());
-  lockLandscape();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runApp(const Chacha243App());
   // Les rappels attendent que le jeu soit affiché : programmer les notifications occupe Android,
   // et au lancement, le téléphone doit d'abord répondre au joueur.
@@ -131,6 +135,33 @@ Widget _fitTablet(MediaQueryData mq, Widget child) {
       ),
     ),
   );
+}
+
+/// L'écran de départ, le temps de relire le profil et de demander au serveur ce qui a changé.
+class _Boot extends StatelessWidget {
+  const _Boot();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: ChachaColors.night,
+      child: Center(
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: 'Chacha '),
+              TextSpan(
+                text: '243',
+                style: TextStyle(color: ChachaColors.yellow),
+              ),
+            ],
+          ),
+          textDirection: TextDirection.ltr,
+          style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900),
+        ),
+      ),
+    );
+  }
 }
 
 class _TurnPhone extends StatelessWidget {
