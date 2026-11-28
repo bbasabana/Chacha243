@@ -10,9 +10,12 @@ import 'glass.dart';
 ///
 /// En zone de turbulence, il passe au rouge ; kérosène bas, l'aiguille clignote.
 class CockpitPanel extends StatelessWidget {
-  const CockpitPanel({super.key, required this.hud});
+  const CockpitPanel({super.key, required this.hud, this.tankWrap});
 
   final HudState hud;
+
+  /// Entoure le réservoir : l'écran de jeu y repère où envoyer les gouttes de kérosène.
+  final Widget Function(Widget tank)? tankWrap;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +49,7 @@ class CockpitPanel extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              _Tank(fuel: hud.fuel, reserve: hud.reserve, low: low),
+              (tankWrap ?? (w) => w)(_Tank(fuel: hud.fuel, reserve: hud.reserve, low: low)),
             ],
           ),
           const SizedBox(width: 12),

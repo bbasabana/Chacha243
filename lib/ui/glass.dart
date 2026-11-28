@@ -131,15 +131,179 @@ class _GlassButtonState extends State<GlassButton> {
             scale: _down ? 0.93 : 1,
             duration: const Duration(milliseconds: 140),
             curve: Curves.easeOutBack,
-            child: Glass(
-              radius: widget.radius,
-              padding: widget.padding,
-              tint: _down ? Color.lerp(widget.tint, Colors.white, 0.3)! : widget.tint,
-              child: DefaultTextStyle.merge(
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 17),
-                child: widget.child,
+            // Une tranche sombre sous le verre : le bouton a du relief et s'enfonce quand on appuie.
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 90),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(widget.radius),
+                boxShadow: [BoxShadow(color: const Color(0x88061436), offset: Offset(0, _down ? 1 : 4))],
+              ),
+              child: Glass(
+                radius: widget.radius,
+                padding: widget.padding,
+                tint: _down ? Color.lerp(widget.tint, Colors.white, 0.3)! : widget.tint,
+                child: DefaultTextStyle.merge(
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 17),
+                  child: widget.child,
+                ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Un panneau de jeu vif et en relief : bleu franc éclairé par-dessus, bord blanc, tranche sombre dessous.
+/// On le lit d'un coup d'œil, même sur un ciel clair.
+class GamePanel extends StatelessWidget {
+  const GamePanel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(12, 7, 14, 8),
+    this.radius = 18,
+    this.colors = const [Color(0xFF4A9BFF), Color(0xFF2367E8), Color(0xFF1748C2)],
+    this.edge = const Color(0xFF0B2A7E),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+  final List<Color> colors;
+  final Color edge;
+
+  /// Le rouge des moments de guerre.
+  static const war = [Color(0xFFFF6B6B), Color(0xFFD62839), Color(0xFFA3132A)];
+  static const warEdge = Color(0xFF5E0A16);
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: shape,
+        color: edge,
+        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 10, offset: Offset(0, 6))],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 3.5),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: shape,
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors),
+            border: Border.all(color: const Color(0xF2FFFFFF), width: 2),
+          ),
+          child: Stack(
+            children: [
+              // Le reflet du dessus, comme sur un bouton de jeu
+              Positioned(
+                left: 6,
+                right: 6,
+                top: 2,
+                height: 12,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x55FFFFFF), Color(0x00FFFFFF)],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: padding,
+                child: DefaultTextStyle.merge(
+                  style: const TextStyle(
+                    shadows: [Shadow(color: Color(0x88001040), offset: Offset(0, 1.4))],
+                  ),
+                  child: child,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Un bouton rond de jeu, en relief : il s'enfonce sous le doigt.
+class GameRoundButton extends StatefulWidget {
+  const GameRoundButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.size = 34,
+    this.colors = const [Color(0xFFFFFFFF), Color(0xFFE3ECFA)],
+    this.edge = const Color(0xFF8FA6C8),
+    this.iconColor = const Color(0xFF1748C2),
+    this.faint = false,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final double size;
+  final List<Color> colors;
+  final Color edge, iconColor;
+  final bool faint;
+
+  @override
+  State<GameRoundButton> createState() => _GameRoundButtonState();
+}
+
+class _GameRoundButtonState extends State<GameRoundButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final depth = _down ? 1.0 : 3.5;
+    return Opacity(
+      opacity: widget.faint ? 0.55 : 1,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapUp: (_) => setState(() => _down = false),
+        onTapCancel: () => setState(() => _down = false),
+        onTap: widget.onTap,
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size + 3.5,
+          child: Stack(
+            children: [
+              Positioned(
+                top: 3.5,
+                child: Container(
+                  width: widget.size,
+                  height: widget.size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.edge,
+                    boxShadow: const [BoxShadow(color: Color(0x44000000), blurRadius: 6, offset: Offset(0, 3))],
+                  ),
+                ),
+              ),
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 90),
+                top: 3.5 - depth,
+                child: Container(
+                  width: widget.size,
+                  height: widget.size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: widget.colors,
+                    ),
+                    border: Border.all(color: Colors.white, width: 1.6),
+                  ),
+                  child: Icon(widget.icon, color: widget.iconColor, size: widget.size * 0.55),
+                ),
+              ),
+            ],
           ),
         ),
       ),

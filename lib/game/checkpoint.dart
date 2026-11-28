@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'screen_widget.dart';
 import 'telemetry.dart';
 
 /// Le point de reprise : après un atterrissage d'urgence, on redécolle là où on s'est arrêté.
@@ -38,6 +39,7 @@ class Checkpoint {
   /// Sur le téléphone, et une copie en ligne pour la retrouver après une réinstallation.
   Future<void> save({bool sync = true}) async {
     if (sync) Telemetry.saveProgress(this);
+    ScreenWidget.update(year);
     try {
       await (await SharedPreferences.getInstance()).setStringList(_key, [
         '$year',
@@ -51,6 +53,7 @@ class Checkpoint {
 
   static Future<void> clear() async {
     Telemetry.saveProgress(null);
+    ScreenWidget.update(1960);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_key);

@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- L'icône des rappels est nommée depuis le jeu, pas depuis Android : sans cette ligne, le tri des ressources l'enlèverait. -->
+<!-- L'icône des rappels et celles des raccourcis sont nommées depuis le jeu, pas depuis Android : sans cette ligne, le tri des ressources les enlèverait. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@mipmap/ic_launcher_monochrome" />
+    tools:keep="@mipmap/ic_launcher_monochrome,@drawable/shortcut_play,@drawable/shortcut_route,@drawable/shortcut_takeoff" />

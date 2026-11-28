@@ -6,9 +6,21 @@ import 'package:flutter/material.dart';
 enum PassengerKind { youngMan, youngWoman, mother, grandmother }
 
 class PassengerPainter extends CustomPainter {
-  const PassengerPainter(this.kind);
+  const PassengerPainter(this.kind, {this.outfit = 0});
 
   final PassengerKind kind;
+
+  /// La tenue : 0 est celle d'origine ; les autres changent les couleurs à chaque escale.
+  final int outfit;
+
+  static const _outfits = [
+    (Color(0xFF2E7D4F), Color(0xFFF2C230)),
+    (Color(0xFF1D3F8F), Color(0xFFE8EEF6)),
+    (Color(0xFFE06A1B), Color(0xFF2B2B2B)),
+    (Color(0xFF8E1F4F), Color(0xFFF7B32B)),
+    (Color(0xFF3A3A44), Color(0xFFCE1021)),
+    (Color(0xFF0E8A8A), Color(0xFFFFFFFF)),
+  ];
 
   static const _skins = {
     PassengerKind.youngMan: (Color(0xFF8A5433), Color(0xFF5E3520)),
@@ -117,12 +129,14 @@ class PassengerPainter extends CustomPainter {
 
   void _body(Canvas c) {
     final body = _bodyPath;
-    final (base, trim) = switch (kind) {
-      PassengerKind.youngMan => (const Color(0xFFC62F2F), const Color(0xFF1F2F52)),
-      PassengerKind.youngWoman => (const Color(0xFFF1F4F8), const Color(0xFF3E6FB0)),
-      PassengerKind.mother => (const Color(0xFF17A3C4), const Color(0xFFF2C230)),
-      PassengerKind.grandmother => (const Color(0xFF7A2E8E), const Color(0xFFF08A24)),
-    };
+    final (base, trim) = outfit > 0
+        ? _outfits[(outfit + kind.index) % _outfits.length]
+        : switch (kind) {
+            PassengerKind.youngMan => (const Color(0xFFC62F2F), const Color(0xFF1F2F52)),
+            PassengerKind.youngWoman => (const Color(0xFFF1F4F8), const Color(0xFF3E6FB0)),
+            PassengerKind.mother => (const Color(0xFF17A3C4), const Color(0xFFF2C230)),
+            PassengerKind.grandmother => (const Color(0xFF7A2E8E), const Color(0xFFF08A24)),
+          };
     c.drawPath(body, Paint()..color = base);
     c.save();
     c.clipPath(body);
@@ -450,5 +464,5 @@ class PassengerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(PassengerPainter old) => old.kind != kind;
+  bool shouldRepaint(PassengerPainter old) => old.kind != kind || old.outfit != outfit;
 }

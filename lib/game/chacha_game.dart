@@ -16,6 +16,7 @@ import '../data/traffic.dart';
 import '../data/war_zones.dart';
 import '../data/window_animals.dart';
 import '../painting/aircraft_painter.dart';
+import '../painting/flag_painter.dart';
 import '../theme/chacha_colors.dart';
 import 'achievements.dart';
 import 'ads.dart';
@@ -497,6 +498,37 @@ class _Bird {
   bool hit = false;
 }
 
+/// Ce qui s'envole vers un compteur quand on l'attrape : une pièce, une étoile, une goutte de kérosène.
+enum _FlyKind { coin, star, drop }
+
+class _Flyer {
+  _Flyer(this.kind, this.from, this.ctrl, this.target, this.delay);
+
+  final _FlyKind kind;
+  final Offset from, ctrl;
+  final String target;
+  double delay;
+  double age = 0;
+  static const life = 0.72;
+}
+
+/// Les épreuves du ciel en temps de paix, à partir de 1975.
+enum _HazardKind { strike, smoke, drone }
+
+/// La foudre sous un nuage noir, une colonne de fumée de feu de brousse, ou un drone.
+class _Hazard {
+  _Hazard(this.kind, this.x, this.y, this.size, this.phase);
+
+  final _HazardKind kind;
+  double x, y;
+
+  /// La foudre : la longueur de l'éclair sous le nuage. La fumée : la largeur de la colonne.
+  final double size;
+  final double phase;
+  double age = 0;
+  bool hit = false, passed = false;
+}
+
 class _Cloud {
   _Cloud(this.x, this.y, this.r, this.depth, {this.storm = false});
 
@@ -603,6 +635,19 @@ class ChachaGame extends FlameGame {
   AircraftType type;
 
   final hud = ValueNotifier<HudState?>(null);
+
+  /// Les passagers changent à chaque escale : ce numéro change leurs tenues et leurs places.
+  static int crowd = 0;
+
+  /// Où sont les compteurs à l'écran (« points », « money », « fuel ») : ce qu'on attrape y vole.
+  final anchors = <String, Offset>{};
+
+  /// L'espace de l'écran de jeu, pour placer les compteurs dans le même repère que le jeu.
+  RenderBox? Function()? space;
+
+  /// Un compteur qui reçoit une pièce, une étoile ou une goutte sautille.
+  final bumpMoney = ValueNotifier<int>(0), bumpPoints = ValueNotifier<int>(0), bumpFuel = ValueNotifier<int>(0);
+  final _flyers = <_Flyer>[];
   final card = ValueNotifier<StoryCard?>(null);
   final banner = ValueNotifier<FlightBanner?>(null);
   final zoneHud = ValueNotifier<ZoneHud?>(null);
@@ -865,11 +910,12 @@ class ChachaGame extends FlameGame {
     if (amount <= 0) return;
     money += amount;
     _earnFloat(amount, why);
+    _fly(_FlyKind.coin, planeX, planeY, 'money', n: (2 + amount ~/ 60).clamp(2, 8));
   }
 
   void _earnFloat(int amount, String why) {
     final y = math.max(_h * 0.2 + 22 * _unit, planeY - planeLength * 0.6);
-    _float('+${_fmt(amount)} ${currencyAt(year)} · argent gagné ($why)', planeX, y, const Color(0xFF7CF29A));
+    _float('+${_cash(amount)} ${currencyAt(year)} · argent gagné ($why)', planeX, y, const Color(0xFF7CF29A));
   }
 
   void _float(String text, double x, double y, Color color) {
@@ -1044,6 +1090,13 @@ class ChachaGame extends FlameGame {
   final _traffic = <_Traffic>[];
   String? _lastForeign;
   final _birds = <_Bird>[];
+
+  /// Après 1975, hors des guerres, le ciel se durcit : foudre, fumée des feux de brousse, turbulences,
+  /// puis les drones à partir de 2016. Ils se resserrent d'une décennie à l'autre.
+  final _hazards = <_Hazard>[];
+  double _nextHazard = 25, _turbUntil = 0, _turbPower = 0, _smokeVeil = 0;
+  int _hazardStreak = 0;
+  final _hazardSaid = <String>{};
   double _nextTraffic = 40, _nextBirds = 25, _bolt = 0, _boltX = 0;
   int _banterIndex = 0, _warnedZone = 0;
   double _nextFuelAlert = 0, _nextBuzz = 0;
@@ -1465,10 +1518,10 @@ class ChachaGame extends FlameGame {
           cp.score -= pts;
           money -= cash + owe;
           repairBill = [
-            'Réparation de l\'avion : ${_fmt(repairFee)} ${currencyAt(year)}',
-            if (cash > 0) '${_fmt(cash)} payés',
+            'Réparation de l\'avion : ${_cash(repairFee)} ${currencyAt(year)}',
+            if (cash > 0) '${_cash(cash)} payés',
             if (pts > 0) '${_fmt(pts)} points',
-            if (owe > 0) 'il manque ${_fmt(owe)}',
+            if (owe > 0) 'il manque ${_cash(owe)}',
           ].join(' · ');
           cp.money = money;
           cp.seconds = _flightT;
@@ -1974,8 +2027,8 @@ class ChachaGame extends FlameGame {
     if (meal.value != null) {
       if (autopilot && showcase != 'repas' && (_mealWait += dt) > 1.2) {
         serveMeal(mealBases[_rng.nextInt(mealBases.length)], mealDishes[_rng.nextInt(mealDishes.length)], [
-          mealBeers[_rng.nextInt(mealBeers.length)],
-          mealSodas[_rng.nextInt(mealSodas.length)],
+          mealBeers.first,
+          mealSodas.last,
         ]);
       }
       return;
@@ -2359,7 +2412,11 @@ class ChachaGame extends FlameGame {
     if (_maintT >= 0) targetVy = targetVx = 0;
     vy += (targetVy - vy) * math.min(1, dt * 8);
     vx += (targetVx - vx) * math.min(1, dt * 6);
-    planeY = (planeY + vy * dt).clamp(_h * 0.12, _h * 0.88);
+    // Dans les turbulences, l'air pousse l'avion par à-coups : il faut tenir sa ligne.
+    final gust = t < _turbUntil
+        ? (math.sin(t * 5.3) + math.sin(t * 8.9 + 1.7) * 0.6) * _h * 0.16 * _turbPower * math.min(1, (_turbUntil - t))
+        : 0.0;
+    planeY = (planeY + (vy + gust) * dt).clamp(_h * 0.12, _h * 0.88);
     planeX = (planeX + vx * dt).clamp(_w * 0.1, _w * 0.45);
     // En guerre, le kérosène part bien plus vite.
     fuel -= dt * ts * (1.15 + (boost ? 1.3 : 0)) * (1.35 - type.tank * 0.6) * (_zone != null ? 1.8 : 1);
@@ -2925,6 +2982,8 @@ class ChachaGame extends FlameGame {
         _bubbles.any((b) => b.x > planeX - b.r) ||
         _clouds.any((c) => c.storm && c.x > planeX - c.r) ||
         _birds.any((b) => b.x > planeX) ||
+        _hazards.any((h) => h.x > planeX - 40 * _unit) ||
+        t < _turbUntil ||
         t < _riverUntil ||
         _volcanoDanger;
     if (ahead || _skyAt < 0) _skyAt = t;
@@ -2948,6 +3007,7 @@ class ChachaGame extends FlameGame {
   void _spawnAmbient() {
     final d = _level;
     _guardSky();
+    _spawnHazards();
     if (year < stormUntil && t >= _nextStorm && _straightT < 0) {
       if (_comfortOnStorm) {
         // La louange vient avec le premier nuage d'orage, quand l'obstacle est là.
@@ -3063,7 +3123,7 @@ class ChachaGame extends FlameGame {
       () => radio.value = RadioCall(
         'Tour de $city',
         Lingala.kitaMalembe,
-        'Tu n\'as plus assez d\'argent pour le kérosène (${_fmt(math.max(0, money))} ${currencyAt(year)}). '
+        'Tu n\'as plus assez d\'argent pour le kérosène (${_cash(math.max(0, money))} ${currencyAt(year)}). '
             'Tu dois descendre à $city : le plein te sera fait à crédit.',
       ),
       6,
@@ -3129,7 +3189,7 @@ class ChachaGame extends FlameGame {
       Lingala.mafuta,
       'Kérosène : ${fuel.clamp(0, 100).round()} %. Achète le plein, ou pose-toi à ${_airport!.cityAt(year)}.',
       offer: _airport!.cityAt(year),
-      fuelPrice: '${_fmt(fuelBill)} ${currencyAt(year)}',
+      fuelPrice: '${_cash(fuelBill)} ${currencyAt(year)}',
       seconds: 20,
       still: () => fuel < 30,
     );
@@ -3321,7 +3381,7 @@ class ChachaGame extends FlameGame {
         _queueBanner(
           FlightBanner(
             'Points convertis',
-            '${_fmt(converted)} points → ${_fmt(converted)} $cur',
+            '${_fmt(converted)} points → ${_cash(converted)} $cur',
             color: ChachaColors.yellow,
           ),
         );
@@ -3335,7 +3395,7 @@ class ChachaGame extends FlameGame {
     }
     money -= pay;
     _keepMoney();
-    _float('−${_fmt(pay)} ${currencyAt(year)}', _w * 0.5, _h * 0.42, const Color(0xFFFF8A8A));
+    _float('−${_cash(pay)} ${currencyAt(year)}', _w * 0.5, _h * 0.42, const Color(0xFFFF8A8A));
     if (phase == FlightPhase.ready) {
       // Au sol, le kérosène arrive par le camion-citerne : le réservoir se remplit sous les yeux.
       if (_truckT >= 0) return;
@@ -3350,7 +3410,7 @@ class ChachaGame extends FlameGame {
     _lowFuelSaid = _halfFuelSaid = false;
     onSound?.call('kerosene');
     _queueBanner(
-      FlightBanner('Kérosène acheté', 'Réservoir à ${fuel.round()} % · −${_fmt(pay)} $cur', color: _peaceGreen),
+      FlightBanner('Kérosène acheté', 'Réservoir à ${fuel.round()} % · −${_cash(pay)} $cur', color: _peaceGreen),
     );
     _pushHud();
   }
@@ -4432,7 +4492,22 @@ class ChachaGame extends FlameGame {
       speed: 120,
       size: 5,
     );
-    _queueBanner(FlightBanner('Bienvenue à ${_airport!.cityAt(year)}', _airport!.label));
+    _queueBanner(FlightBanner('Bienvenue à l\'aéroport de ${_airport!.name}', _airport!.cityAt(year)));
+    // Une escale, d'autres passagers : certains descendent ici, d'autres montent pour la suite du voyage.
+    crowd++;
+    if (_stopPurpose == 0 && passengers > 0) {
+      final down = (passengers * (0.35 + _rng.nextDouble() * 0.4)).round();
+      final target = (type.seats * (0.55 + _rng.nextDouble() * 0.4)).round();
+      final up = math.max(0, target - (passengers - down));
+      passengers = math.min(type.seats, passengers - down + up);
+      _queueBanner(
+        FlightBanner(
+          'Escale à ${_airport!.cityAt(year)}',
+          '$down passager${down > 1 ? 's descendent' : ' descend'} · $up nouveau${up > 1 ? 'x montent' : ' monte'} à bord',
+          color: const Color(0xFF8FD0FF),
+        ),
+      );
+    }
     if (airportPostcards[_airport!.city] case (final photo, final text)) {
       _showCard(
         HistoryEvent(
@@ -4716,7 +4791,7 @@ class ChachaGame extends FlameGame {
       _queueBanner(
         FlightBanner(
           'Mission réussie ${'★' * stars}${'☆' * (3 - stars)}',
-          '${m.count} passagers déposés à ${m.to.cityAt(year)} · +${_fmt(m.count * 40)} ${currencyAt(year)} · ${pilotRank(missionsDone.value)}',
+          '${m.count} passagers déposés à ${m.to.cityAt(year)} · +${_cash(m.count * 40)} ${currencyAt(year)} · ${pilotRank(missionsDone.value)}',
           color: const Color(0xFF7CF0A6),
         ),
       );
@@ -5152,6 +5227,8 @@ class ChachaGame extends FlameGame {
     touchTarget = null;
     _bubbles.clear();
     _birds.clear();
+    _hazards.clear();
+    _turbUntil = 0;
     _traffic.clear();
     _clouds.removeWhere((c) => c.storm);
     // Le Mondial : le choc viendra du ballon, un instant plus tard.
@@ -5590,6 +5667,10 @@ class ChachaGame extends FlameGame {
 
   // ------------------------------------------------- cabine, repas, argent
 
+  /// L'argent s'affiche en grand : un portefeuille de pilote se compte en centaines de milliers.
+  static const cashScale = 100;
+  static String _cash(int v) => _fmt(v * cashScale);
+
   static String _fmt(int v) {
     final s = v.abs().toString();
     final b = StringBuffer(v < 0 ? '-' : '');
@@ -5621,9 +5702,9 @@ class ChachaGame extends FlameGame {
     money -= left;
     _fuelTarget = 100;
     _bill = [
-      'Droits ${_fmt(landingFee)} $cur · kérosène ${_fmt(want)} $cur',
+      'Droits ${_cash(landingFee)} $cur · kérosène ${_cash(want)} $cur',
       if (pts > 0) '${_fmt(pts)} points convertis',
-      if (left > 0) 'dette ${_fmt(left)} $cur',
+      if (left > 0) 'dette ${_cash(left)} $cur',
     ].join(' · ');
     _keepMoney();
   }
@@ -5722,7 +5803,7 @@ class ChachaGame extends FlameGame {
               1,
               c.seats,
               'Les ${c.seats} passagers sont servis',
-              'Boissons vendues : +${_fmt(_sales)} ${currencyAt(year)}',
+              'Boissons vendues : +${_cash(_sales)} ${currencyAt(year)}',
             );
           }
         case CabinMode.beltsDone:
@@ -5840,7 +5921,7 @@ class ChachaGame extends FlameGame {
       if (money < beltsMoney) return false;
       money -= beltsMoney;
       _keepMoney();
-      _float('−${_fmt(beltsMoney)} ${currencyAt(year)}', planeX, planeY - planeLength * 0.3, const Color(0xFFFF8A8A));
+      _float('−${_cash(beltsMoney)} ${currencyAt(year)}', planeX, planeY - planeLength * 0.3, const Color(0xFFFF8A8A));
     } else {
       if (score < beltsPoints) return false;
       score -= beltsPoints;
@@ -5877,11 +5958,11 @@ class ChachaGame extends FlameGame {
     HapticFeedback.heavyImpact();
     _keepMoney();
     final cur = currencyAt(year);
-    _float('−${_fmt(refund)} $cur · −15 % kérosène', planeX, planeY - planeLength * 0.3, const Color(0xFFFF8A8A));
+    _float('−${_cash(refund)} $cur · −15 % kérosène', planeX, planeY - planeLength * 0.3, const Color(0xFFFF8A8A));
     _queueBanner(
       FlightBanner(
         'Erreur de pilotage : ceintures non attachées',
-        '$hurt passager${hurt > 1 ? 's' : ''} blessé${hurt > 1 ? 's quittent' : ' quitte'} le vol · remboursé ${_fmt(refund)} $cur · kérosène −15 %',
+        '$hurt passager${hurt > 1 ? 's' : ''} blessé${hurt > 1 ? 's quittent' : ' quitte'} le vol · remboursé ${_cash(refund)} $cur · kérosène −15 %',
         color: const Color(0xFFFF7A7A),
       ),
       first: true,
@@ -6042,8 +6123,11 @@ class ChachaGame extends FlameGame {
   static final _menuRng = math.Random();
   static String? _lastMenu;
   @visibleForTesting
-  static (List<String>, List<String>) mealMenu() => _mealMenu();
-  static (List<String>, List<String>) _mealMenu() {
+  static (List<String>, List<String>) mealMenu([double year = 2027]) => _mealMenu(year);
+  static (List<String>, List<String>) _mealMenu(double year) {
+    // Chaque époque a ses boissons : pas de Turbo King en 1965.
+    final sodas = inStoreAt(mealSodas, year), beers = inStoreAt(mealBeers, year);
+    final spirits = inStoreAt(mealSpirits, year);
     final r = _menuRng;
     List<String> pick(List<String> from, int min, int max) =>
         ([...from]..shuffle(r)).take(min + r.nextInt(max - min + 1)).toList();
@@ -6056,9 +6140,13 @@ class ChachaGame extends FlameGame {
       final drinks = [
         'Eau',
         ...[
-          ...pick(mealSodas.where((d) => d != 'Eau').toList(), full ? 3 : 1, 4),
-          ...pick(mealBeers, full ? 4 : 1, full ? mealBeers.length : 3),
-          ...pick(mealSpirits, full ? 2 : 0, full ? mealSpirits.length : 2),
+          ...pick(
+            sodas.where((d) => d != 'Eau').toList(),
+            math.min(full ? 3 : 1, sodas.length - 1),
+            math.min(4, sodas.length - 1),
+          ),
+          ...pick(beers, math.min(full ? 4 : 1, beers.length), math.min(full ? beers.length : 3, beers.length)),
+          ...pick(spirits, math.min(full ? 2 : 0, spirits.length), math.min(full ? spirits.length : 2, spirits.length)),
         ]..shuffle(r),
       ];
       final key = '${food.join()}|${drinks.join()}';
@@ -6081,7 +6169,7 @@ class ChachaGame extends FlameGame {
     _cue(
       () {
         _mealWait = 0;
-        final (food, drinks) = _mealMenu();
+        final (food, drinks) = _mealMenu(year);
         meal.value = MealOffer(
           passengers,
           canRefuse: ++_mealsOffered >= 2,
@@ -6933,6 +7021,7 @@ class ChachaGame extends FlameGame {
       }
     }
     _birds.removeWhere((b) => b.x < -40 || b.hit);
+    _updateHazards(dt, move);
 
     // La foudre tombe dans les orages et les zones de turbulence.
     _bolt = math.max(0, _bolt - dt * 4);
@@ -7067,6 +7156,7 @@ class ChachaGame extends FlameGame {
       p.rot += dt * 6;
     }
     _particles.removeWhere((p) => p.age > p.life);
+    _updateFlyers(dt);
     // Jamais plus de 260 éclats ou fumées à la fois : au-delà, le téléphone peine pour rien.
     if (_particles.length > 260) _particles.removeRange(0, _particles.length - 260);
 
@@ -7117,7 +7207,7 @@ class ChachaGame extends FlameGame {
           [
             if (gain > 0) '+$gain % kérosène',
             if (extra > 0) '+$extra % réserve',
-            '+150 ${currencyAt(year)}',
+            '+${_cash(150)} ${currencyAt(year)}',
           ].join(' · '),
           planeX,
           math.max(_h * 0.2 + 22 * _unit, planeY - planeLength * 0.5),
@@ -7134,6 +7224,8 @@ class ChachaGame extends FlameGame {
         score += glory ? 300 : 150;
         medals++;
         money += 150;
+        _fly(_FlyKind.coin, p.x, p.y, 'money', n: 6);
+        _fly(_FlyKind.star, p.x, p.y, 'points', n: 2);
         caught.add(e.title);
         _showCard(e);
         _burst(p.x, p.y, 30, const [ChachaColors.yellow, Colors.white, Color(0xFFFFE9A0)], speed: 300);
@@ -7146,10 +7238,12 @@ class ChachaGame extends FlameGame {
       case _PickupKind.star:
         score += 10;
         onSound?.call('etoile');
+        _fly(_FlyKind.star, p.x, p.y, 'points');
         _burst(p.x, p.y, 8, const [ChachaColors.yellow, Colors.white], speed: 140, size: 3);
       case _PickupKind.fuel:
         _addFuel(32);
         score += 20;
+        _fly(_FlyKind.drop, p.x, p.y, 'fuel', n: 3);
         onSound?.call('kerosene');
         // Le premier bidon s'explique ; les suivants se voient sur la jauge.
         if (_fuelCans++ == 0) {
@@ -7171,6 +7265,7 @@ class ChachaGame extends FlameGame {
         _addFuel(10);
         condition = math.min(100, condition + 6);
         score += 40;
+        _fly(_FlyKind.drop, p.x, p.y, 'fuel');
         onSound?.call('etoile');
         _float('⚽ +10 % kérosène · +6 % entretien', p.x, p.y - 30 * _unit, const Color(0xFFFFFFFF));
         _burst(p.x, p.y, 12, const [Colors.white, ChachaColors.yellow], speed: 170, size: 3);
@@ -7394,6 +7489,7 @@ class ChachaGame extends FlameGame {
       if (_airport?.city == 'Kisangani') Scenery.wagenia(canvas, landmark, _unit, t);
       if (_airport?.city == 'Lubumbashi') Scenery.gecamines(canvas, landmark, _unit, t);
       Scenery.tower(canvas, Offset(260 * _unit - gx * 0.85, groundY - 6 * _unit), _unit, t, dusk);
+      _drawTerminal(canvas, Offset(330 * _unit - gx * 0.85, groundY - 6 * _unit), dusk);
       for (var i = 0; i < 26; i++) {
         final x = i * 230 * _unit + 80 * _unit - gx * 0.92;
         if (x > -60 && x < _w + 60) {
@@ -7401,7 +7497,7 @@ class ChachaGame extends FlameGame {
         }
       }
       for (var i = 0; i < Ads.panelCount; i++) {
-        final x = (620 + i * 520) * _unit - gx * 0.92;
+        final x = (800 + i * 520) * _unit - gx * 0.92;
         if (x > -120 * _unit && x < _w + 120 * _unit)
           Ads.board(canvas, Offset(x, groundY - 5 * _unit), _unit, t, i, year, dusk);
       }
@@ -7462,6 +7558,7 @@ class ChachaGame extends FlameGame {
     for (final b in _birds) {
       _drawBird(canvas, b);
     }
+    _drawHazards(canvas, s);
 
     if (_tow != null) {
       final x = _w + 60 * _unit - (t - _towAt) * 150 * _unit;
@@ -7595,6 +7692,7 @@ class ChachaGame extends FlameGame {
       canvas.restore();
     }
 
+    _drawFlyers(canvas);
     if (magnetTime > 0) {
       canvas.drawCircle(
         Offset(planeX, planeY),
@@ -7938,130 +8036,313 @@ class ChachaGame extends FlameGame {
     canvas.restore();
   }
 
+  /// Un missile en relief : corps cylindrique éclairé par-dessus, ogive rouge, ailerons, flamme et fumée.
   void _drawMissile(Canvas canvas, _Jet j) {
-    final l = _jetLength * 0.42;
+    final l = _jetLength * 0.46;
     canvas.save();
     canvas.translate(j.x, j.y);
     canvas.rotate(math.atan2(-j.drift, j.speed));
+    // La fumée blanche reste derrière lui, en boules de plus en plus grandes et pâles.
+    for (var i = 0; i < 7; i++) {
+      final k = i / 6;
+      final x = l * (0.55 + k * 1.5);
+      final wob = math.sin(t * 9 + j.y * 0.05 + i * 1.3) * l * 0.03 * k;
+      canvas.drawCircle(
+        Offset(x, wob),
+        l * (0.05 + k * 0.11),
+        Paint()..color = Color.fromRGBO(225, 228, 233, 0.42 * (1 - k)),
+      );
+    }
+    // La flamme : un halo orange, puis un cœur blanc-jaune.
     final flicker = 0.75 + 0.25 * math.sin(t * 70 + j.y);
+    final flame = Rect.fromLTWH(l * 0.44, -l * 0.075, l * 0.62 * flicker, l * 0.15);
     canvas.drawOval(
-      Rect.fromLTWH(l * 0.42, -l * 0.07, l * 0.7 * flicker, l * 0.14),
+      flame,
       Paint()
-        ..shader = RadialGradient(
-          colors: const [Color(0xDDFFC27A), Color(0xAAFFA24A), Color(0x00FFA24A)],
-        ).createShader(Rect.fromLTWH(l * 0.42, -l * 0.07, l * 0.7 * flicker, l * 0.14)),
+        ..shader = const RadialGradient(
+          center: Alignment(-0.6, 0),
+          colors: [Color(0xFFFFF6D0), Color(0xEEFFB54A), Color(0x00FF5A1A)],
+          stops: [0, 0.35, 1],
+        ).createShader(flame)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
     );
-    final body = RRect.fromRectAndRadius(Rect.fromLTWH(-l * 0.4, -l * 0.06, l * 0.85, l * 0.12), Radius.circular(l));
-    canvas.drawRRect(body, Paint()..color = const Color(0xFFD5D9E0));
-    canvas.drawPath(
-      Path()
-        ..moveTo(-l * 0.5, 0)
-        ..lineTo(-l * 0.36, -l * 0.06)
-        ..lineTo(-l * 0.36, l * 0.06)
-        ..close(),
-      Paint()..color = const Color(0xFFCE1021),
-    );
-    final fin = Paint()..color = const Color(0xFF6B7280);
-    for (final sgn in [-1.0, 1.0]) {
+    // Ailerons de queue (derrière le corps)
+    final finRect = Rect.fromLTRB(l * 0.22, -l * 0.17, l * 0.46, l * 0.17);
+    final fin = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF9AA3B0), Color(0xFF4A515C)],
+      ).createShader(finRect);
+    for (final sgn in const [-1.0, 1.0]) {
       canvas.drawPath(
         Path()
-          ..moveTo(l * 0.28, sgn * l * 0.05)
-          ..lineTo(l * 0.45, sgn * l * 0.16)
-          ..lineTo(l * 0.45, sgn * l * 0.05)
+          ..moveTo(l * 0.24, sgn * l * 0.05)
+          ..lineTo(l * 0.44, sgn * l * 0.17)
+          ..lineTo(l * 0.46, sgn * l * 0.05)
           ..close(),
         fin,
       );
     }
+    // Le corps : un cylindre, clair en haut, sombre en bas.
+    final bodyRect = Rect.fromLTRB(-l * 0.36, -l * 0.065, l * 0.46, l * 0.065);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(bodyRect, Radius.circular(l * 0.02)),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFFFFF), Color(0xFFCDD3DB), Color(0xFF8A929E), Color(0xFF4B525C)],
+          stops: [0, 0.3, 0.75, 1],
+        ).createShader(bodyRect),
+    );
+    // Bagues et marques sur le corps
+    final ring = Paint()..color = const Color(0x55333A44);
+    canvas.drawRect(Rect.fromLTWH(-l * 0.18, -l * 0.065, l * 0.018, l * 0.13), ring);
+    canvas.drawRect(Rect.fromLTWH(l * 0.12, -l * 0.065, l * 0.018, l * 0.13), ring);
+    canvas.drawRect(Rect.fromLTWH(-l * 0.1, -l * 0.065, l * 0.12, l * 0.03), Paint()..color = const Color(0xFFE8C547));
+    // Ailettes avant
+    for (final sgn in const [-1.0, 1.0]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(-l * 0.22, sgn * l * 0.055)
+          ..lineTo(-l * 0.14, sgn * l * 0.12)
+          ..lineTo(-l * 0.1, sgn * l * 0.055)
+          ..close(),
+        fin,
+      );
+    }
+    // L'ogive rouge, en relief
+    final nose = Path()
+      ..moveTo(-l * 0.56, 0)
+      ..quadraticBezierTo(-l * 0.46, -l * 0.065, -l * 0.36, -l * 0.065)
+      ..lineTo(-l * 0.36, l * 0.065)
+      ..quadraticBezierTo(-l * 0.46, l * 0.065, -l * 0.56, 0)
+      ..close();
+    canvas.drawPath(
+      nose,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFF6B6B), Color(0xFFCE1021), Color(0xFF6E0710)],
+        ).createShader(Rect.fromLTRB(-l * 0.56, -l * 0.065, -l * 0.36, l * 0.065)),
+    );
+    // Reflet de lumière sur le dessus
+    canvas.drawLine(
+      Offset(-l * 0.42, -l * 0.035),
+      Offset(l * 0.38, -l * 0.035),
+      Paint()
+        ..color = const Color(0x99FFFFFF)
+        ..strokeWidth = l * 0.012
+        ..strokeCap = StrokeCap.round,
+    );
     canvas.restore();
   }
 
-  /// Silhouette noire d'avion de chasse, nez à gauche, sans aucune marque.
+  /// Un avion de chasse en relief, nez à gauche, sans aucune marque : gris de combat éclairé par-dessus,
+  /// verrière vitrée, entrée d'air, missiles sous l'aile, tuyère et postcombustion.
   void _drawJet(Canvas canvas, _Jet j) {
     if (j.missile) return _drawMissile(canvas, j);
-    final l = _jetLength;
+    final l = _jetLength * 1.08;
     canvas.save();
     canvas.translate(j.x, j.y);
     // Un chasseur qui s'en va cabre le nez vers le haut.
     canvas.rotate(j.leaving ? 0.7 : math.atan2(-j.drift, j.speed) * 0.5);
-    final bounds = Rect.fromLTRB(-l / 2, -l * 0.25, l / 2, l * 0.2);
-    final dark = Paint()
+    final hull = j.part
+        ? const [Color(0xFF8DB7E6), Color(0xFF3F6EA3), Color(0xFF1C3A60), Color(0xFF0C1C33)]
+        : const [Color(0xFFB4BCC8), Color(0xFF6E7887), Color(0xFF3B4350), Color(0xFF1B2028)];
+    Paint shade(Rect r, {List<Color>? colors}) => Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: j.part
-            ? const [Color(0xFF4F86C6), Color(0xFF1F4A7A), Color(0xFF0B1E36)]
-            : const [Color(0xFF3A404C), Color(0xFF14171D), Color(0xFF050608)],
-      ).createShader(bounds);
+        colors: colors ?? hull,
+        stops: const [0, 0.35, 0.72, 1],
+      ).createShader(r);
 
-    // Postcombustion
+    // Postcombustion : un long cône bleu-blanc puis orange, qui palpite.
     final flicker = 0.8 + 0.2 * math.sin(t * 60 + j.y);
+    final burn = Rect.fromLTWH(l * 0.49, -l * 0.04, l * 0.34 * flicker, l * 0.08);
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(l * 0.56, 0), width: l * 0.22 * flicker, height: l * 0.07),
+      burn.inflate(l * 0.02),
       Paint()
         ..shader = const RadialGradient(
-          colors: [Color(0xFFFFF1B0), Color(0xFFFF8A1E), Color(0x00FF3B00)],
-        ).createShader(Rect.fromCenter(center: Offset(l * 0.56, 0), width: l * 0.24, height: l * 0.08)),
+          center: Alignment(-0.7, 0),
+          colors: [Color(0xCCFFB24A), Color(0x55FF5A1A), Color(0x00FF3B00)],
+        ).createShader(burn.inflate(l * 0.02))
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
     );
-    // Aile lointaine, dérive, fuselage, aile proche
-    canvas.drawPath(
-      Path()
-        ..moveTo(-0.02 * l, -0.01 * l)
-        ..lineTo(0.34 * l, -0.01 * l)
-        ..lineTo(0.4 * l, -0.11 * l)
-        ..lineTo(0.3 * l, -0.11 * l)
-        ..close(),
-      Paint()..color = const Color(0xFF0B0D11),
+    canvas.drawOval(
+      Rect.fromLTWH(l * 0.49, -l * 0.022, l * 0.16 * flicker, l * 0.044),
+      Paint()..color = const Color(0xEEFFF4D6),
     );
-    canvas.drawPath(
-      Path()
-        ..moveTo(0.26 * l, -0.035 * l)
-        ..lineTo(0.38 * l, -0.24 * l)
-        ..lineTo(0.46 * l, -0.24 * l)
-        ..lineTo(0.49 * l, -0.035 * l)
-        ..close(),
-      dark,
-    );
-    final body = Path()
-      ..moveTo(-0.5 * l, 0.01 * l)
-      ..quadraticBezierTo(-0.36 * l, -0.05 * l, -0.18 * l, -0.05 * l)
-      ..lineTo(0.47 * l, -0.04 * l)
-      ..lineTo(0.5 * l, -0.025 * l)
-      ..lineTo(0.5 * l, 0.03 * l)
-      ..lineTo(0.44 * l, 0.045 * l)
-      ..lineTo(-0.28 * l, 0.04 * l)
+
+    // Aile et empennage lointains, plus sombres
+    final farWing = Path()
+      ..moveTo(-0.02 * l, -0.012 * l)
+      ..lineTo(0.3 * l, -0.012 * l)
+      ..lineTo(0.38 * l, -0.1 * l)
+      ..lineTo(0.27 * l, -0.1 * l)
       ..close();
-    canvas.drawPath(body, dark);
+    canvas.drawPath(farWing, Paint()..color = const Color(0xFF2A303A));
+
+    // La dérive, éclairée côté avant
+    final fin = Path()
+      ..moveTo(0.24 * l, -0.04 * l)
+      ..lineTo(0.37 * l, -0.235 * l)
+      ..lineTo(0.455 * l, -0.235 * l)
+      ..lineTo(0.47 * l, -0.04 * l)
+      ..close();
+    final finBox = Rect.fromLTRB(0.24 * l, -0.235 * l, 0.47 * l, -0.04 * l);
+    canvas.drawPath(fin, Paint()..shader = LinearGradient(colors: [hull[0], hull[2]]).createShader(finBox));
+    canvas.drawLine(
+      Offset(0.375 * l, -0.225 * l),
+      Offset(0.26 * l, -0.05 * l),
+      Paint()
+        ..color = const Color(0x55FFFFFF)
+        ..strokeWidth = l * 0.006,
+    );
+
+    // Le fuselage
+    final body = Path()
+      ..moveTo(-0.52 * l, 0.012 * l)
+      ..cubicTo(-0.45 * l, -0.015 * l, -0.38 * l, -0.035 * l, -0.3 * l, -0.04 * l)
+      ..lineTo(-0.06 * l, -0.052 * l)
+      ..cubicTo(0.1 * l, -0.055 * l, 0.3 * l, -0.05 * l, 0.46 * l, -0.04 * l)
+      ..lineTo(0.5 * l, -0.03 * l)
+      ..lineTo(0.5 * l, 0.032 * l)
+      ..lineTo(0.42 * l, 0.05 * l)
+      ..lineTo(-0.06 * l, 0.062 * l)
+      ..cubicTo(-0.2 * l, 0.06 * l, -0.32 * l, 0.045 * l, -0.42 * l, 0.03 * l)
+      ..close();
+    canvas.drawPath(body, shade(Rect.fromLTRB(-0.52 * l, -0.055 * l, 0.5 * l, 0.062 * l)));
+    // Reflet le long du dos : la lumière du soleil
     canvas.drawPath(
-      body,
+      Path()
+        ..moveTo(-0.38 * l, -0.03 * l)
+        ..cubicTo(-0.1 * l, -0.046 * l, 0.2 * l, -0.044 * l, 0.44 * l, -0.034 * l),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = const Color(0x40FFFFFF),
+        ..strokeWidth = l * 0.01
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0x66FFFFFF)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1),
     );
-    // Verrière
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(-0.24 * l, -0.055 * l), width: 0.17 * l, height: 0.055 * l),
+    // Lignes de tôle, discrètes
+    final panel = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = const Color(0x33000000);
+    for (final x in const [-0.18, 0.08, 0.3]) {
+      canvas.drawLine(Offset(x * l, -0.05 * l), Offset(x * l, 0.058 * l), panel);
+    }
+    // L'entrée d'air, sous la verrière
+    final intake = Path()
+      ..moveTo(-0.16 * l, 0.004 * l)
+      ..lineTo(-0.02 * l, 0.0)
+      ..lineTo(-0.02 * l, 0.058 * l)
+      ..lineTo(-0.12 * l, 0.058 * l)
+      ..close();
+    canvas.drawPath(
+      intake,
       Paint()
         ..shader = const LinearGradient(
-          colors: [Color(0xFF6E7C92), Color(0xFF1C222C)],
-        ).createShader(Rect.fromCenter(center: Offset(-0.24 * l, -0.06 * l), width: 0.17 * l, height: 0.06 * l)),
+          colors: [Color(0xFF05070A), Color(0xFF2A303A)],
+        ).createShader(Rect.fromLTRB(-0.16 * l, 0, -0.02 * l, 0.058 * l)),
+    );
+    // La verrière : du verre fumé qui reflète le ciel
+    final canopy = Path()
+      ..moveTo(-0.36 * l, -0.032 * l)
+      ..cubicTo(-0.3 * l, -0.1 * l, -0.16 * l, -0.105 * l, -0.08 * l, -0.05 * l)
+      ..close();
+    final canopyBox = Rect.fromLTRB(-0.36 * l, -0.105 * l, -0.08 * l, -0.03 * l);
+    canvas.drawPath(
+      canopy,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFBFE2FF), Color(0xFF3D6F9E), Color(0xFF0E2236)],
+          stops: [0, 0.4, 1],
+        ).createShader(canopyBox),
     );
     canvas.drawPath(
       Path()
-        ..moveTo(-0.1 * l, 0.02 * l)
-        ..lineTo(0.3 * l, 0.02 * l)
-        ..lineTo(0.42 * l, 0.17 * l)
-        ..lineTo(0.3 * l, 0.17 * l)
+        ..moveTo(-0.3 * l, -0.06 * l)
+        ..quadraticBezierTo(-0.24 * l, -0.088 * l, -0.17 * l, -0.084 * l),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = l * 0.008
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xCCFFFFFF),
+    );
+    // La tuyère, en métal brûlé
+    final nozzle = Rect.fromLTRB(0.455 * l, -0.033 * l, 0.505 * l, 0.034 * l);
+    canvas.drawRect(
+      nozzle,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF9C8F80), Color(0xFF4E453C), Color(0xFF1E1A16)],
+        ).createShader(nozzle),
+    );
+    // Missiles sous l'aile
+    for (final dy in const [0.098, 0.128]) {
+      final m = Rect.fromLTRB(0.0, dy * l, 0.22 * l, (dy + 0.022) * l);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(m, Radius.circular(l * 0.01)),
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFF4F6F8), Color(0xFFA9B0BA), Color(0xFF59616C)],
+          ).createShader(m),
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(-0.035 * l, (dy + 0.011) * l)
+          ..lineTo(0.0, dy * l)
+          ..lineTo(0.0, (dy + 0.022) * l)
+          ..close(),
+        Paint()..color = const Color(0xFFCE1021),
+      );
+    }
+    // L'aile proche, en flèche, avec son ombre
+    final wing = Path()
+      ..moveTo(-0.1 * l, 0.03 * l)
+      ..lineTo(0.27 * l, 0.034 * l)
+      ..lineTo(0.37 * l, 0.105 * l)
+      ..lineTo(0.2 * l, 0.105 * l)
+      ..close();
+    canvas.drawPath(
+      wing,
+      shade(Rect.fromLTRB(-0.1 * l, 0.03 * l, 0.37 * l, 0.105 * l), colors: [hull[1], hull[2], hull[3], hull[3]]),
+    );
+    canvas.drawLine(
+      Offset(-0.08 * l, 0.032 * l),
+      Offset(0.26 * l, 0.036 * l),
+      Paint()
+        ..color = const Color(0x55FFFFFF)
+        ..strokeWidth = l * 0.006,
+    );
+    // L'empennage horizontal
+    canvas.drawPath(
+      Path()
+        ..moveTo(0.34 * l, 0.02 * l)
+        ..lineTo(0.5 * l, 0.03 * l)
+        ..lineTo(0.5 * l, 0.075 * l)
+        ..lineTo(0.43 * l, 0.075 * l)
         ..close(),
-      dark,
+      Paint()..color = hull[2],
     );
     if (j.part) {
       // La bande jaune des avions du Sud-Kasaï.
-      canvas.drawRect(Rect.fromLTRB(-0.05 * l, -0.045 * l, 0.12 * l, 0.04 * l), Paint()..color = ChachaColors.yellow);
+      canvas.drawRect(Rect.fromLTRB(0.02 * l, -0.05 * l, 0.12 * l, 0.06 * l), Paint()..color = ChachaColors.yellow);
     }
-    // Feu clignotant rouge
+    // Feu clignotant rouge en haut de la dérive
     if ((t * 2 + j.y) % 1 < 0.3) {
-      Scenery.glow(canvas, Offset(0.44 * l, -0.24 * l), 2 * _unit, const Color(0xFFFF3B3B));
+      Scenery.glow(canvas, Offset(0.44 * l, -0.235 * l), 2 * _unit, const Color(0xFFFF3B3B));
     }
     canvas.restore();
   }
@@ -8092,6 +8373,548 @@ class ChachaGame extends FlameGame {
       textDirection: TextDirection.ltr,
     )..layout();
     label.paint(canvas, Offset(tr.x - label.width / 2, tr.y + len * 0.2));
+  }
+
+  /// L'aérogare et son enseigne sur le toit : « Bienvenue à l'aéroport de Luano », avec la ville dessous.
+  TextPainter? _signText;
+  String? _signFor;
+
+  void _drawTerminal(Canvas canvas, Offset base, double dusk) {
+    final u = _unit;
+    final w = 360 * u, h = 64 * u;
+    if (base.dx > _w + 40 * u || base.dx + w < -40 * u) return;
+    final name = _airport?.name ?? "N'djili";
+    final city = _airport?.cityAt(year) ?? (year < 1966.4 ? 'Léopoldville' : 'Kinshasa');
+    final key = '$name|$city|$u';
+    if (_signFor != key) {
+      _signFor = key;
+      _signText = TextPainter(
+        text: TextSpan(
+          children: [
+            TextSpan(
+              text: 'Bienvenue à l\'aéroport de $name\n',
+              style: TextStyle(color: const Color(0xFF0B2A7E), fontSize: 13 * u, fontWeight: FontWeight.w900),
+            ),
+            TextSpan(
+              text: city.toUpperCase(),
+              style: TextStyle(
+                color: const Color(0xFFCE1021),
+                fontSize: 10 * u,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 2 * u,
+              ),
+            ),
+          ],
+        ),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout();
+    }
+    final body = Rect.fromLTWH(base.dx, base.dy - h, w, h);
+    canvas.drawRect(
+      body,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFF3F5F8), Color(0xFFC3CBD6)],
+        ).createShader(body),
+    );
+    // La grande baie vitrée, éclairée le soir
+    final glass = Rect.fromLTWH(base.dx + 12 * u, base.dy - h + 14 * u, w - 24 * u, 28 * u);
+    canvas.drawRect(
+      glass,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(const Color(0xFF8CC2EE), const Color(0xFFFFE2A0), dusk)!,
+            Color.lerp(const Color(0xFF2B5C8E), const Color(0xFFE0A24A), dusk)!,
+          ],
+        ).createShader(glass),
+    );
+    final mullion = Paint()
+      ..color = const Color(0xFF55606E)
+      ..strokeWidth = 1.4 * u;
+    for (var x = glass.left; x <= glass.right; x += 22 * u) {
+      canvas.drawLine(Offset(x, glass.top), Offset(x, glass.bottom), mullion);
+    }
+    // Les portes d'entrée
+    for (final dx in const [0.3, 0.62]) {
+      canvas.drawRect(
+        Rect.fromLTWH(base.dx + w * dx, base.dy - 18 * u, 26 * u, 18 * u),
+        Paint()..color = const Color(0xFF34404F),
+      );
+    }
+    // Le toit
+    canvas.drawRect(
+      Rect.fromLTWH(base.dx - 10 * u, base.dy - h - 7 * u, w + 20 * u, 8 * u),
+      Paint()..color = const Color(0xFF7D8896),
+    );
+    // L'enseigne, sur deux poteaux
+    final sign = _signText!;
+    final board = Rect.fromCenter(
+      center: Offset(base.dx + w / 2, base.dy - h - 7 * u - 12 * u - (sign.height + 12 * u) / 2),
+      width: sign.width + 44 * u,
+      height: sign.height + 12 * u,
+    );
+    final post = Paint()..color = const Color(0xFF55606E);
+    for (final x in [board.left + 18 * u, board.right - 18 * u]) {
+      canvas.drawRect(Rect.fromLTWH(x - 2 * u, board.bottom, 4 * u, 12 * u), post);
+    }
+    final plate = RRect.fromRectAndRadius(board, Radius.circular(6 * u));
+    canvas.drawRRect(plate.shift(Offset(0, 2.5 * u)), Paint()..color = const Color(0x55000000));
+    canvas.drawRRect(plate, Paint()..color = Colors.white);
+    canvas.drawRRect(
+      plate,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 * u
+        ..color = const Color(0xFF1748C2),
+    );
+    // Le drapeau du pays de l'époque, au bout de l'enseigne
+    FlagPainter.paintFlag(
+      canvas,
+      Rect.fromLTWH(board.left + 7 * u, board.center.dy - 6 * u, 18 * u, 12 * u),
+      flagAt(year).style,
+    );
+    sign.paint(canvas, Offset(board.center.dx - sign.width / 2 + 9 * u, board.center.dy - sign.height / 2));
+    if (dusk > 0.3) {
+      canvas.drawRRect(plate, Paint()..color = Color.fromRGBO(255, 240, 200, 0.12 * dusk));
+    }
+  }
+
+  // ------------------------------------------------------------- pièces qui volent vers les compteurs
+
+  /// Ce qu'on attrape s'envole en arc jusqu'à son compteur, qui sautille en le recevant.
+  void _fly(_FlyKind kind, double x, double y, String target, {int n = 1}) {
+    final to = anchors[target];
+    if (to == null || _flyers.length > 48) return;
+    for (var i = 0; i < n; i++) {
+      final from = Offset(
+        x + (n > 1 ? (_rng.nextDouble() - 0.5) * 34 * _unit : 0),
+        y + (n > 1 ? (_rng.nextDouble() - 0.5) * 24 * _unit : 0),
+      );
+      final ctrl =
+          Offset.lerp(from, to, 0.3)! +
+          Offset((_rng.nextDouble() - 0.5) * 120 * _unit, -(70 + _rng.nextDouble() * 60) * _unit);
+      _flyers.add(_Flyer(kind, from, ctrl, target, i * 0.06));
+    }
+  }
+
+  void _updateFlyers(double dt) {
+    for (final f in _flyers) {
+      if (f.delay > 0) {
+        f.delay -= dt;
+        continue;
+      }
+      f.age += dt;
+      if (f.age >= _Flyer.life) {
+        switch (f.target) {
+          case 'money':
+            bumpMoney.value++;
+          case 'points':
+            bumpPoints.value++;
+          case 'fuel':
+            bumpFuel.value++;
+        }
+      }
+    }
+    _flyers.removeWhere((f) => f.age >= _Flyer.life);
+  }
+
+  void _drawFlyers(Canvas canvas) {
+    for (final f in _flyers) {
+      if (f.delay > 0) continue;
+      final to = anchors[f.target];
+      if (to == null) continue;
+      final k = Curves.easeInOutCubic.transform((f.age / _Flyer.life).clamp(0.0, 1.0));
+      final p = Offset.lerp(Offset.lerp(f.from, f.ctrl, k)!, Offset.lerp(f.ctrl, to, k)!, k)!;
+      final scale = (1 + math.sin(k * math.pi) * 0.55) * (1 - k * 0.3);
+      // Une petite traînée lumineuse derrière la pièce.
+      canvas.drawCircle(p, 12 * _unit * scale, Paint()..color = const Color(0x33FFF3B0));
+      switch (f.kind) {
+        case _FlyKind.coin:
+          _drawCoin(canvas, p, 9 * _unit * scale, f.age);
+        case _FlyKind.star:
+          _drawStarShape(canvas, p, 9 * _unit * scale);
+        case _FlyKind.drop:
+          _drawDrop(canvas, p, 9 * _unit * scale);
+      }
+    }
+  }
+
+  /// Une pièce d'or qui tourne sur elle-même.
+  void _drawCoin(Canvas canvas, Offset c, double r, double age) {
+    final spin = math.cos(age * 14).abs() * 0.75 + 0.25;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.scale(spin, 1);
+    final box = Rect.fromCircle(center: Offset.zero, radius: r);
+    canvas.drawCircle(Offset.zero, r, Paint()..color = const Color(0xFFB7791F));
+    canvas.drawCircle(
+      Offset.zero,
+      r * 0.86,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.35, -0.4),
+          colors: [Color(0xFFFFF6B8), Color(0xFFFFD233), Color(0xFFE2A100)],
+          stops: [0, 0.45, 1],
+        ).createShader(box),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      r * 0.58,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.12
+        ..color = const Color(0x99B7791F),
+    );
+    canvas.drawCircle(Offset(-r * 0.32, -r * 0.36), r * 0.18, Paint()..color = const Color(0xDDFFFFFF));
+    canvas.restore();
+  }
+
+  void _drawStarShape(Canvas canvas, Offset c, double r) {
+    final path = Path();
+    for (var i = 0; i < 10; i++) {
+      final a = -math.pi / 2 + i * math.pi / 5;
+      final rr = i.isEven ? r : r * 0.45;
+      final pt = c + Offset(math.cos(a) * rr, math.sin(a) * rr);
+      i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = const Color(0xFFB77B00));
+    canvas.drawPath(
+      path.shift(Offset(0, -r * 0.08)),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFF7C2), Color(0xFFFFD233)],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+  }
+
+  /// Une goutte de kérosène, rouge orangé, qui file vers la jauge.
+  void _drawDrop(Canvas canvas, Offset c, double r) {
+    final path = Path()
+      ..moveTo(c.dx, c.dy - r * 1.3)
+      ..quadraticBezierTo(c.dx + r * 1.1, c.dy, c.dx, c.dy + r)
+      ..quadraticBezierTo(c.dx - r * 1.1, c.dy, c.dx, c.dy - r * 1.3)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFC27A), Color(0xFFFF5A3C), Color(0xFFB3122B)],
+        ).createShader(Rect.fromCircle(center: c, radius: r * 1.3)),
+    );
+    canvas.drawCircle(c + Offset(-r * 0.3, -r * 0.1), r * 0.22, Paint()..color = const Color(0xCCFFFFFF));
+  }
+
+  // ------------------------------------------------------------- épreuves de paix (1975 – 2026)
+
+  /// Un nouvel obstacle de temps en temps, plus souvent d'une décennie à l'autre : en 1975 toutes les 16 à 22 s,
+  /// en 2026 toutes les 7 à 11 s. Jamais pendant une guerre, un orage d'événement, l'entretien ou l'arrivée.
+  void _spawnHazards() {
+    if (year < 1975 || phase != FlightPhase.cruising || _zone != null || year < stormUntil) return;
+    if (_straightT >= 0 || _finaleT >= 0 || _maintT >= 0 || t < _calmUntil || t < _turbUntil) return;
+    if (_hazards.isNotEmpty || t < _nextHazard) return;
+    final k = ((year - 1975) / 51).clamp(0.0, 1.0);
+    _nextHazard = t + 16 - 9 * k + _rng.nextDouble() * (6 - 2 * k);
+    // La saison sèche (juin à septembre) : les feux de brousse reviennent plus souvent.
+    final dry = year % 1 > 0.42 && year % 1 < 0.78;
+    final kinds = <_HazardKind?>[
+      _HazardKind.strike,
+      _HazardKind.strike,
+      _HazardKind.smoke,
+      if (dry) _HazardKind.smoke,
+      if (year >= 1980) null,
+      if (year >= 2016) ...[_HazardKind.drone, _HazardKind.drone],
+    ];
+    final pick = kinds[_rng.nextInt(kinds.length)];
+    switch (pick) {
+      case null:
+        _turbUntil = t + 6 + 3 * k;
+        _turbPower = 0.55 + 0.5 * k;
+        _hazardIntro('Turbulences', 'L\'air secoue l\'avion · tiens bien ta ligne');
+      case _HazardKind.strike:
+        final n = 1 + (k > 0.35 && _rng.nextDouble() < k ? 1 : 0);
+        for (var i = 0; i < n; i++) {
+          final size = _h * (0.32 + 0.12 * k);
+          final aim = i == 0 ? planeY : (planeY < _h * 0.5 ? _h * 0.7 : _h * 0.3);
+          final y = (aim - size * 0.55 + (_rng.nextDouble() - 0.5) * _h * 0.15).clamp(_h * 0.06, _h * 0.58);
+          _hazards.add(_Hazard(_HazardKind.strike, _w + (80 + i * 300) * _unit, y, size, _rng.nextDouble()));
+        }
+        _hazardIntro('Foudre !', 'Le nuage noir s\'allume avant l\'éclair · ne reste pas dessous');
+      case _HazardKind.smoke:
+        final n = 1 + (_rng.nextDouble() < k ? 1 : 0);
+        for (var i = 0; i < n; i++) {
+          final top = _h * (0.62 - 0.2 * k - _rng.nextDouble() * 0.12);
+          _hazards.add(
+            _Hazard(_HazardKind.smoke, _w + (70 + i * 280) * _unit, top, (64 + 20 * k) * _unit, _rng.nextDouble() * 6),
+          );
+        }
+        _hazardIntro('Feux de brousse', 'La fumée abîme l\'avion · passe au-dessus');
+      case _HazardKind.drone:
+        final n = 1 + _rng.nextInt(year >= 2020 ? 3 : 2);
+        for (var i = 0; i < n; i++) {
+          final base = (planeY + (i - (n - 1) / 2) * _h * 0.22 + (_rng.nextDouble() - 0.5) * _h * 0.1).clamp(
+            _h * 0.15,
+            _h * 0.85,
+          );
+          _hazards.add(_Hazard(_HazardKind.drone, _w + (50 + i * 110) * _unit, base, base, _rng.nextDouble() * 6));
+        }
+        _hazardIntro('Des drones dans le ciel', 'Depuis 2016, ils volent partout · évite-les');
+    }
+  }
+
+  /// La première fois, on explique l'obstacle en une ligne.
+  void _hazardIntro(String title, String line) {
+    if (!_hazardSaid.add(title)) return;
+    _queueBanner(FlightBanner(title, line, color: const Color(0xFFFFD34D)), first: true);
+  }
+
+  void _updateHazards(double dt, double move) {
+    _smokeVeil = math.max(0, _smokeVeil - dt * 0.6);
+    if (t < _turbUntil && phase == FlightPhase.cruising) shake = math.max(shake, 0.05 * _turbPower);
+    final flying = phase == FlightPhase.cruising;
+    for (final h in _hazards) {
+      h.age += dt;
+      switch (h.kind) {
+        case _HazardKind.strike:
+          h.x -= move;
+          final cyc = (h.age + h.phase) % 1.2;
+          if (cyc > 0.95 && cyc - dt <= 0.95) flash = math.max(flash, 0.2);
+          final inside = (planeX - h.x).abs() < 24 * _unit + planeLength * 0.3 && planeY > h.y && planeY < h.y + h.size;
+          if (cyc > 0.95 && !h.hit && inside && flying && invulnerable <= 0) {
+            h.hit = true;
+            flash = math.max(flash, 0.6);
+            _hazardHit('Foudre');
+          }
+        case _HazardKind.smoke:
+          h.x -= move;
+          final inside = (planeX - h.x).abs() < h.size * 0.5 + planeLength * 0.3 && planeY > h.y;
+          if (!h.hit && inside && flying && invulnerable <= 0) {
+            h.hit = true;
+            _hazardStreak = 0;
+            _smokeVeil = 1;
+            condition = math.max(0, condition - _hurt(10));
+            shake = math.max(shake, 0.2);
+            _float('Fumée des feux de brousse · −10 % état', planeX, planeY - 40 * _unit, const Color(0xFFFFB04A));
+            HapticFeedback.lightImpact();
+          }
+        case _HazardKind.drone:
+          h.x -= move + 110 * _unit * dt;
+          h.y = h.size + math.sin(h.age * 2.6 + h.phase) * 40 * _unit;
+          if (!h.hit && flying && invulnerable <= 0 && _hits(h.x, h.y, 14 * _unit)) {
+            h.hit = true;
+            _burst(h.x, h.y, 16, const [Color(0xFF2A2F38), Color(0xFFFFB04A), Colors.white], speed: 220, size: 3);
+            _hazardHit('Drone');
+          }
+      }
+      if (!h.passed && h.x < planeX - planeLength * 0.5) {
+        h.passed = true;
+        if (!h.hit && flying) _hazardPassed(h);
+      }
+    }
+    _hazards.removeWhere((h) => h.x < -140 * _unit || (h.kind == _HazardKind.drone && h.hit));
+  }
+
+  void _hazardHit(String why) {
+    _hazardStreak = 0;
+    _loseLife(why);
+    HapticFeedback.mediumImpact();
+  }
+
+  /// Un obstacle passé sans le toucher. Frôlé de près : « Pilo ! ». Cinq de suite : une prime.
+  void _hazardPassed(_Hazard h) {
+    _hazardStreak++;
+    final close = switch (h.kind) {
+      _HazardKind.drone => (h.y - planeY).abs() < 70 * _unit,
+      _HazardKind.strike => (planeY - h.y).abs() < 60 * _unit || (planeY - (h.y + h.size)).abs() < 60 * _unit,
+      _HazardKind.smoke => (planeY - h.y).abs() < 50 * _unit,
+    };
+    if (close) {
+      score += 50;
+      _float('Pilo ! +50 points', planeX, planeY - planeLength * 0.4, ChachaColors.yellow);
+    }
+    if (_hazardStreak % 5 == 0) {
+      score += 150;
+      money += 40;
+      _float(
+        'Série de $_hazardStreak · +150 points · +${_cash(40)} ${currencyAt(year)}',
+        planeX,
+        planeY - planeLength * 0.75,
+        const Color(0xFF7CF29A),
+      );
+      _burst(planeX, planeY, 18, const [ChachaColors.yellow, Colors.white, Color(0xFF7CF29A)], speed: 220, size: 3);
+      _fly(_FlyKind.coin, planeX, planeY, 'money', n: 4);
+      onSound?.call('etoile');
+    }
+    if (close) _fly(_FlyKind.star, planeX, planeY, 'points', n: 2);
+    _pushHud();
+  }
+
+  void _drawHazards(Canvas canvas, Size s) {
+    for (final h in _hazards) {
+      switch (h.kind) {
+        case _HazardKind.strike:
+          _drawStrike(canvas, h);
+        case _HazardKind.smoke:
+          _drawSmoke(canvas, h);
+        case _HazardKind.drone:
+          _drawDrone(canvas, h);
+      }
+    }
+    if (_smokeVeil > 0) {
+      canvas.drawRect(Offset.zero & s, Paint()..color = Color.fromRGBO(58, 52, 48, 0.5 * _smokeVeil));
+    }
+    // Les turbulences : le vent passe en traits rapides.
+    if (t < _turbUntil) {
+      final k = math.min(1.0, _turbUntil - t);
+      final wind = Paint()
+        ..color = Color.fromRGBO(255, 255, 255, 0.28 * k)
+        ..strokeWidth = 1.6 * _unit
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 16; i++) {
+        final span = _w + 240 * _unit;
+        final x = _w + 120 * _unit - (t * 1100 * _unit + i * 263 * _unit) % span;
+        final y = ((i * 0.618) % 1) * _h + math.sin(t * 3 + i) * 10 * _unit;
+        canvas.drawLine(Offset(x, y), Offset(x + (50 + i % 4 * 18) * _unit, y - 4 * _unit), wind);
+      }
+    }
+  }
+
+  void _drawStrike(Canvas canvas, _Hazard h) {
+    final r = 46 * _unit;
+    final cyc = (h.age + h.phase) % 1.2;
+    final on = cyc > 0.95;
+    final warn = on ? 1.0 : cyc / 0.95;
+    final top = h.y + r * 0.45, bottom = h.y + h.size;
+    final col = Rect.fromLTRB(h.x - 24 * _unit, top, h.x + 24 * _unit, bottom);
+    // La zone dangereuse s'allume de plus en plus fort avant chaque éclair.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(col, Radius.circular(24 * _unit)),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.fromRGBO(255, 226, 110, 0.12 + 0.32 * warn * warn),
+            Color.fromRGBO(255, 226, 110, 0.04 + 0.1 * warn),
+            const Color.fromRGBO(255, 226, 110, 0),
+          ],
+        ).createShader(col),
+    );
+    if (on) {
+      final path = Path()..moveTo(h.x, top);
+      var y = top;
+      var i = 0;
+      while (y < bottom) {
+        y = math.min(bottom, y + 16 * _unit);
+        i++;
+        path.lineTo(h.x + (i.isEven ? 1 : -1) * (5 + (h.phase * 13 + i * 3) % 6) * _unit, y);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 12 * _unit
+          ..color = const Color(0x667FA8FF)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2 * _unit
+          ..strokeJoin = StrokeJoin.round
+          ..color = Colors.white,
+      );
+    }
+    Scenery.cloud(canvas, Offset(h.x, h.y), r, storm: true, flash: on ? 1 : 0.15 * warn);
+  }
+
+  void _drawSmoke(Canvas canvas, _Hazard h) {
+    final w = h.size;
+    // Le feu au sol, puis la colonne de fumée qui monte en volutes.
+    final fire = Rect.fromCenter(center: Offset(h.x, _h), width: w * 1.6, height: 70 * _unit);
+    canvas.drawOval(
+      fire,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0xDDFFC04A), Color(0x99FF6A1A), Color(0x00FF4A10)],
+        ).createShader(fire),
+    );
+    for (var i = 0; i < 10; i++) {
+      final k = (h.age * 0.32 + i / 10) % 1;
+      final y = _h - (_h - h.y) * k;
+      final r = w * (0.32 + 0.34 * k);
+      final x = h.x + math.sin(h.phase + k * 5 + t * 0.8) * w * 0.16 * k;
+      final shade = (1 - k) * 0.25;
+      canvas.drawCircle(
+        Offset(x, y),
+        r,
+        Paint()..color = Color.fromRGBO((62 + 40 * shade).round(), 58, 56, 0.62 * (1 - k * 0.45)),
+      );
+      canvas.drawCircle(
+        Offset(x - r * 0.3, y - r * 0.32),
+        r * 0.5,
+        Paint()..color = Color.fromRGBO(150, 144, 138, 0.18 * (1 - k * 0.5)),
+      );
+    }
+  }
+
+  void _drawDrone(Canvas canvas, _Hazard h) {
+    final u = _unit;
+    canvas.save();
+    canvas.translate(h.x, h.y);
+    canvas.rotate(math.cos(h.age * 2.6 + h.phase) * 0.14);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(0, 16 * u), width: 30 * u, height: 5 * u),
+      Paint()
+        ..color = const Color(0x33000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    final arm = Paint()
+      ..color = const Color(0xFF2A2F38)
+      ..strokeWidth = 3 * u
+      ..strokeCap = StrokeCap.round;
+    for (final sx in const [-1.0, 1.0]) {
+      canvas.drawLine(Offset.zero, Offset(sx * 22 * u, -6 * u), arm);
+      canvas.drawRect(
+        Rect.fromCenter(center: Offset(sx * 22 * u, -8 * u), width: 3.5 * u, height: 5 * u),
+        Paint()..color = const Color(0xFF15181D),
+      );
+      final spin = 0.55 + 0.45 * math.sin(t * 55 + sx).abs();
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(sx * 22 * u, -11 * u), width: 28 * u * spin, height: 3.5 * u),
+        Paint()..color = const Color(0xA0D5DEE8),
+      );
+    }
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset.zero, width: 24 * u, height: 11 * u),
+      Radius.circular(5.5 * u),
+    );
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF8A93A3), Color(0xFF353B46), Color(0xFF14171C)],
+        ).createShader(body.outerRect),
+    );
+    canvas.drawRRect(body.shift(Offset(0, -2.5 * u)).deflate(3 * u), Paint()..color = const Color(0x33FFFFFF));
+    canvas.drawCircle(Offset(-6 * u, 6.5 * u), 3.4 * u, Paint()..color = const Color(0xFF0E1014));
+    canvas.drawCircle(Offset(-6.8 * u, 5.7 * u), 1.2 * u, Paint()..color = const Color(0xFF7FB2FF));
+    if ((t * 3 + h.phase) % 1 < 0.5) Scenery.glow(canvas, Offset(-11 * u, 0), 2 * u, const Color(0xFFFF3B3B));
+    Scenery.glow(canvas, Offset(11 * u, 0), 1.6 * u, const Color(0xFF3BFF7A));
+    canvas.restore();
   }
 
   void _drawBird(Canvas canvas, _Bird b) {

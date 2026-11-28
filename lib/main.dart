@@ -12,6 +12,7 @@ import 'game/chacha_game.dart';
 import 'game/checkpoint.dart';
 import 'game/play_games.dart';
 import 'game/reminders.dart';
+import 'game/screen_widget.dart';
 import 'game/telemetry.dart';
 import 'theme/chacha_colors.dart';
 import 'ui/game_screen.dart';
@@ -53,6 +54,13 @@ Future<void> main() async {
   // Les rappels attendent que le jeu soit affiché : programmer les notifications occupe Android,
   // et au lancement, le téléphone doit d'abord répondre au joueur.
   if (!kIsWeb) Future.delayed(const Duration(seconds: 5), Reminders.start);
+  // Les raccourcis de l'icône et le widget : un peu après l'affichage, pour ne pas ralentir l'ouverture.
+  if (!kIsWeb) {
+    Future.delayed(const Duration(milliseconds: 1200), () async {
+      await ScreenWidget.start();
+      await ScreenWidget.update(cp?.year ?? 1960);
+    });
+  }
 }
 
 /// Gardé en vie tant que l'app tourne.

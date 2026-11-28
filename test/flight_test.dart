@@ -834,6 +834,8 @@ void main() {
       'Nouvelle monnaie : le zaïre',
       'Champions d\'Afrique',
       'Mort de Pierre Mulele',
+      'Naissance de Zaïko Langa Langa',
+      'Tabu Ley à l\'Olympia',
       'Le pays devient le Zaïre',
       '1971 · Drapeau du Zaïre',
       '1971 · Air Zaïre',

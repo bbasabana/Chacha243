@@ -655,21 +655,99 @@ class AircraftPainter {
 
   // ------------------------------------------------------------ train, feux
 
+  /// Le train d'atterrissage : trappes, jambe en métal avec son amortisseur, et de vraies roues
+  /// (pneu sombre au flanc éclairé, jante métallique). Il rentre en vol et sort à l'approche.
   static void _drawGear(Canvas canvas, AircraftType t, double h, double gear) {
-    final strut = Paint()
-      ..color = const Color(0xFF8B95A2)
-      ..strokeWidth = 0.9
-      ..strokeCap = StrokeCap.round;
-    final tyre = Paint()..color = const Color(0xFF1B1E24);
-    final hubPaint = Paint()..color = const Color(0xFFB9C2CD);
-    final drop = 5.5 * gear;
-    for (final x in [49.0, 46.0]) {
-      canvas.drawLine(Offset(x, h * 0.8), Offset(x, h + drop), strut);
-      canvas.drawCircle(Offset(x, h + drop + 0.6), 1.6, tyre);
-      canvas.drawCircle(Offset(x, h + drop + 0.6), 0.6, hubPaint);
-    }
-    canvas.drawLine(Offset(88, h * 0.8), Offset(88, h + drop), strut);
-    canvas.drawCircle(Offset(88, h + drop + 0.6), 1.2, tyre);
+    final drop = 6.2 * gear;
+    _leg(canvas, 47.6, h, drop, 1.95, twin: true);
+    _leg(canvas, 87.0, h * 0.92, drop * 0.85, 1.35);
+  }
+
+  static void _leg(Canvas canvas, double x, double h, double drop, double r, {bool twin = false}) {
+    final top = h * 0.7, hub = Offset(x, h + drop);
+    // La trappe ouverte, le long de la jambe
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTRB(x + 0.9, top, x + 1.5, h + drop * 0.6), const Radius.circular(0.3)),
+      Paint()..color = const Color(0xFF6C7581),
+    );
+    // La jambe : tube clair en haut, amortisseur chromé en bas
+    final upper = Rect.fromLTRB(x - 0.55, top, x + 0.55, h + drop * 0.55);
+    canvas.drawRect(
+      upper,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF59616C), Color(0xFFC9D0D8), Color(0xFF6B7380)],
+        ).createShader(upper),
+    );
+    final oleo = Rect.fromLTRB(x - 0.36, h + drop * 0.5, x + 0.36, hub.dy);
+    canvas.drawRect(
+      oleo,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF8E98A4), Color(0xFFF4F7FA), Color(0xFF8E98A4)],
+        ).createShader(oleo),
+    );
+    // Le compas qui relie les deux parties
+    canvas.drawPath(
+      Path()
+        ..moveTo(x - 0.5, h + drop * 0.42)
+        ..lineTo(x - 1.3, h + drop * 0.62)
+        ..lineTo(x - 0.4, h + drop * 0.82),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.28
+        ..color = const Color(0xFF3B424C),
+    );
+    // La roue d'en face, un peu plus sombre et décalée, puis la roue proche
+    if (twin) _wheel(canvas, hub + Offset(-r * 0.55, -0.15), r, far: true);
+    _wheel(canvas, hub, r);
+  }
+
+  static void _wheel(Canvas canvas, Offset c, double r, {bool far = false}) {
+    final box = Rect.fromCircle(center: c, radius: r);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.35),
+          colors: far
+              ? const [Color(0xFF2A2E35), Color(0xFF0B0D10)]
+              : const [Color(0xFF454B55), Color(0xFF1A1D22), Color(0xFF07080A)],
+        ).createShader(box),
+    );
+    // Le flanc du pneu, éclairé par-dessus
+    canvas.drawArc(
+      box.deflate(r * 0.12),
+      math.pi * 1.1,
+      math.pi * 0.8,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.12
+        ..color = Color.fromRGBO(255, 255, 255, far ? 0.08 : 0.2),
+    );
+    // La jante métallique et son moyeu
+    final rim = Rect.fromCircle(center: c, radius: r * 0.52);
+    canvas.drawCircle(
+      c,
+      r * 0.52,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: far ? const [Color(0xFF7D858F), Color(0xFF3C424A)] : const [Color(0xFFF1F4F7), Color(0xFF8A939E)],
+        ).createShader(rim),
+    );
+    canvas.drawCircle(
+      c,
+      r * 0.52,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.06
+        ..color = const Color(0x88000000),
+    );
+    canvas.drawCircle(c, r * 0.16, Paint()..color = const Color(0xFF3B424C));
   }
 
   static void _drawLights(Canvas canvas, AircraftType t, double h, double blink) {

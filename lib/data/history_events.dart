@@ -314,6 +314,42 @@ const historyEvents = <HistoryEvent>[
     photo: 'mulele',
   ),
   HistoryEvent(
+    1969.42,
+    EventKind.memory,
+    '4 juin 1969',
+    'Kinshasa',
+    'Les étudiants de Lovanium',
+    'Les étudiants de l\'université Lovanium marchent pour demander de meilleures conditions d\'études. '
+        'L\'armée tire sur le cortège : plusieurs jeunes tombent, d\'autres sont arrêtés et jugés. '
+        'Chaque 4 juin, le pays se souvient de ses étudiants martyrs.',
+    photo: 'lovanium',
+    tribute: true,
+  ),
+  HistoryEvent(
+    1969.98,
+    EventKind.life,
+    '24 décembre 1969',
+    'Kinshasa',
+    'Naissance de Zaïko Langa Langa',
+    'Des jeunes de Kinshasa fondent Zaïko Langa Langa. Avec Nyoka Longo et Papa Wemba, ils inventent une rumba '
+        'plus rapide et plus jeune : l\'école de toute une génération de musiciens.',
+    photo: 'zaiko',
+    brief: 'Nyoka Longo, Papa Wemba et leurs amis inventent une nouvelle rumba.',
+    medal: 'Zaïko',
+  ),
+  HistoryEvent(
+    1970.95,
+    EventKind.glory,
+    '12 décembre 1970',
+    'Paris',
+    'Tabu Ley à l\'Olympia',
+    'Tabu Ley Rochereau et son orchestre Afrisa chantent à l\'Olympia de Paris : c\'est la première fois qu\'un artiste '
+        'd\'Afrique noire monte sur cette scène. La rumba congolaise part à la conquête du monde.',
+    photo: 'tabuley',
+    brief: 'Premier artiste d\'Afrique noire sur la scène de l\'Olympia.',
+    medal: 'Tabu Ley',
+  ),
+  HistoryEvent(
     1971.82,
     EventKind.life,
     '27 octobre 1971',
@@ -350,6 +386,42 @@ const historyEvents = <HistoryEvent>[
     brief:
         'L\'Hôpital général de Kinshasa prend le nom de la mère de Mobutu. Les Kinois disent toujours « Mama Yemo ».',
     photo: 'mamayemo',
+  ),
+  HistoryEvent(
+    1972.8,
+    EventKind.glory,
+    '1972',
+    'Inga (Bas-Congo)',
+    'Le barrage d\'Inga',
+    'Sur les rapides du fleuve Congo, le premier barrage d\'Inga commence à produire de l\'électricité : 351 mégawatts. '
+        'Le grand fleuve devient une source de lumière pour le pays.',
+    photo: 'inga1',
+    brief: 'Le premier barrage d\'Inga, sur les rapides du fleuve Congo.',
+    medal: 'Inga',
+  ),
+  HistoryEvent(
+    1973.91,
+    EventKind.obstacle,
+    '30 novembre 1973',
+    'Kinshasa',
+    'La zaïrianisation',
+    'Mobutu annonce que les commerces, les plantations et les entreprises des étrangers passent aux mains de Zaïrois. '
+        'Beaucoup de nouveaux patrons ne savent pas les gérer : les rayons se vident, les prix montent.',
+    photo: 'zairianisation',
+    brief: 'Les commerces des étrangers sont donnés à des Zaïrois.',
+  ),
+  HistoryEvent(
+    1973.96,
+    EventKind.glory,
+    '16 décembre 1973',
+    'Kinshasa',
+    'Vita Club champion d\'Afrique',
+    'Battu 4-2 à Kumasi, l\'AS Vita Club renverse l\'Asante Kotoko 3-0 au stade du 20 Mai : '
+        'le club de Kinshasa devient champion d\'Afrique des clubs.',
+    photo: 'vita73',
+    brief: 'Battu 4-2 à l\'aller, le club gagne 3-0 au retour à Kinshasa.',
+    medal: 'Vita Club',
+    balls: true,
   ),
   HistoryEvent(
     1974.2,
@@ -465,6 +537,18 @@ const historyEvents = <HistoryEvent>[
     photo2: 'etienneudps',
   ),
   HistoryEvent(
+    1982.5,
+    EventKind.glory,
+    '1982',
+    'Inga – Kolwezi',
+    'Inga II et la ligne Inga–Shaba',
+    'Le deuxième barrage d\'Inga s\'allume, et une ligne électrique de plus de 1 700 km porte son courant jusqu\'aux '
+        'mines du Shaba. Pendant des années, c\'est la plus longue ligne de ce genre au monde.',
+    photo: 'inga2',
+    brief: 'Le courant d\'Inga part jusqu\'aux mines du Shaba, à 1 700 km.',
+    medal: 'Inga II',
+  ),
+  HistoryEvent(
     1982.9,
     EventKind.life,
     '1982',
@@ -518,6 +602,18 @@ const historyEvents = <HistoryEvent>[
         'la première Zaïroise déclarée bienheureuse.',
     photo: 'jeanpaul2',
     medal: 'Jean-Paul II · 1985',
+  ),
+  HistoryEvent(
+    1986.4,
+    EventKind.life,
+    '1986',
+    'Kinshasa',
+    'Le premier téléphone portable',
+    'Miko Rwayitare lance Telecel Zaïre, le premier réseau de téléphone mobile d\'Afrique subsaharienne. '
+        'Les premiers portables sont gros comme une brique et coûtent une fortune.',
+    photo: 'telecel',
+    brief: 'Le premier réseau mobile d\'Afrique subsaharienne.',
+    medal: 'Telecel',
   ),
   HistoryEvent(
     1989.78,
@@ -616,6 +712,29 @@ const historyEvents = <HistoryEvent>[
     'Kinshasa',
     'Fin d\'Air Zaïre',
     'Couverte de dettes, Air Zaïre s\'arrête.',
+  ),
+  HistoryEvent(
+    1996.02,
+    EventKind.memory,
+    '8 janvier 1996',
+    'Kinshasa',
+    'La catastrophe du marché Type K',
+    'Un vieil Antonov chargé de marchandises ne parvient pas à décoller de l\'aéroport de N\'Dolo. Il quitte la piste '
+        'et s\'écrase sur le marché Type K, plein de monde. Plus de 200 personnes perdent la vie, presque toutes au sol.',
+    photo: 'typek',
+    tribute: true,
+  ),
+  HistoryEvent(
+    1996.75,
+    EventKind.life,
+    '18 octobre 1996',
+    'Lemera (Sud-Kivu)',
+    'Naissance de l\'AFDL',
+    'À Lemera, quatre mouvements s\'unissent derrière Laurent-Désiré Kabila : l\'Alliance des forces démocratiques '
+        'pour la libération du Congo. Le lendemain, Uvira tombe : la première guerre du Congo commence.',
+    photo: 'lemera',
+    brief: 'Laurent-Désiré Kabila prend la tête d\'une alliance de rebelles.',
+    medal: 'AFDL',
   ),
   HistoryEvent(
     1996.8,
@@ -928,6 +1047,29 @@ const historyEvents = <HistoryEvent>[
     'Des affrontements entre la police et le mouvement Bundu dia Kongo font de nombreuses victimes au Bas-Congo.',
   ),
   HistoryEvent(
+    2008.29,
+    EventKind.memory,
+    '15 avril 2008',
+    'Goma',
+    'Le DC-9 tombe sur Birere',
+    'Un DC-9 de Hewa Bora rate son décollage à Goma, franchit le bout de la piste et s\'écrase sur le quartier de Birere, '
+        'près du marché. Une quarantaine de personnes meurent, à bord et au sol.',
+    photo: 'birere',
+    tribute: true,
+  ),
+  HistoryEvent(
+    2008.6,
+    EventKind.life,
+    '2008',
+    'Kinshasa',
+    'Les résultats de l\'Exam d\'État par SMS',
+    'Sous le ministre Maker Mwangu, les résultats de l\'Examen d\'État arrivent sur le téléphone : on envoie son numéro '
+        'par SMS et le finaliste sait tout de suite s\'il a réussi. Fini les longues heures devant les tableaux d\'affichage.',
+    photo: 'examen',
+    brief: 'Le finaliste reçoit son résultat par SMS.',
+    medal: 'Exam d\'État',
+  ),
+  HistoryEvent(
     2009.18,
     EventKind.glory,
     '8 mars 2009',
@@ -939,6 +1081,19 @@ const historyEvents = <HistoryEvent>[
     photo: 'chan2009',
     medal: 'CHAN 2009',
     balls: true,
+  ),
+  HistoryEvent(
+    2010.42,
+    EventKind.memory,
+    '2 juin 2010',
+    'Kinshasa',
+    'Floribert Chebeya',
+    'Le directeur de la Voix des Sans Voix, qui défendait les droits humains depuis 1983, est retrouvé mort dans sa voiture '
+        'à la sortie de Kinshasa, après une convocation à l\'inspection de la police. Son chauffeur, Fidèle Bazana, '
+        'disparaît avec lui. Le pays perd une voix courageuse.',
+    photo: 'chebeya',
+    tribute: true,
+    lifespan: '1963 – 2010',
   ),
   HistoryEvent(
     2010.5,
@@ -955,6 +1110,19 @@ const historyEvents = <HistoryEvent>[
     'Kinshasa',
     'La MONUC devient la MONUSCO',
     'La mission de l\'ONU change de nom et de mandat : stabiliser le pays.',
+  ),
+  HistoryEvent(
+    2010.96,
+    EventKind.glory,
+    '18 décembre 2010',
+    'Abou Dhabi',
+    'Mazembe en finale du Mondial',
+    'Le TP Mazembe bat l\'Internacional du Brésil et devient le premier club hors d\'Europe et d\'Amérique du Sud '
+        'en finale de la Coupe du monde des clubs. Il perd 3-0 face à l\'Inter Milan, mais le monde découvre les Corbeaux.',
+    photo: 'mazembe2010',
+    brief: 'Premier club africain en finale de la Coupe du monde des clubs.',
+    medal: 'Mazembe',
+    balls: true,
   ),
   HistoryEvent(
     2011.52,
@@ -975,6 +1143,18 @@ const historyEvents = <HistoryEvent>[
     photo: 'etienne',
   ),
   HistoryEvent(
+    2012.78,
+    EventKind.life,
+    '13 – 14 octobre 2012',
+    'Kinshasa',
+    'Le sommet de la Francophonie',
+    'Kinshasa accueille le XIVe sommet de la Francophonie : les chefs d\'État de tout l\'espace francophone se retrouvent '
+        'dans la plus grande ville francophone du monde.',
+    photo: 'francophonie2012',
+    brief: 'Kinshasa reçoit les chefs d\'État de la Francophonie.',
+    medal: 'Francophonie',
+  ),
+  HistoryEvent(
     2012.88,
     EventKind.obstacle,
     'novembre 2012',
@@ -983,6 +1163,31 @@ const historyEvents = <HistoryEvent>[
     'Né en avril 2012 d\'anciens rebelles du CNDP entrés dans l\'armée, le M23 tient son nom de l\'accord du 23 mars 2009, dont il réclame l\'application. Des experts de l\'ONU le disent soutenu par le Rwanda, qui le nie. Il prend Goma, puis est défait fin 2013.',
     photo: 'est',
     war: true,
+  ),
+  HistoryEvent(
+    2013.9,
+    EventKind.glory,
+    '5 novembre 2013',
+    'Rutshuru (Nord-Kivu)',
+    'Fin du M23',
+    'Après des semaines de combats, les FARDC, appuyées par la brigade d\'intervention de l\'ONU, reprennent Bunagana. '
+        'Le M23 annonce la fin de sa rébellion.',
+    photo: 'm23fin',
+    brief: 'Les FARDC reprennent Bunagana : le M23 dépose les armes.',
+    medal: 'FARDC',
+  ),
+  HistoryEvent(
+    2015.1,
+    EventKind.glory,
+    '7 février 2015',
+    'Malabo',
+    'Les Léopards en bronze',
+    'À la CAN 2015, les Léopards tiennent la Guinée équatoriale 0-0, puis gagnent 4-2 aux tirs au but : '
+        'la médaille de bronze.',
+    photo: 'can2015',
+    brief: 'Troisièmes de la CAN 2015, après les tirs au but.',
+    medal: 'Bronze',
+    balls: true,
   ),
   HistoryEvent(
     2015.8,
@@ -1187,6 +1392,18 @@ const historyEvents = <HistoryEvent>[
     intro: 'Le pape François arrive à Kinshasa',
   ),
   HistoryEvent(
+    2023.57,
+    EventKind.glory,
+    '28 juillet – 6 août 2023',
+    'Kinshasa',
+    'Les Jeux de la Francophonie',
+    'Kinshasa reçoit les IXes Jeux de la Francophonie : des milliers de jeunes athlètes et artistes '
+        'au stade des Martyrs et dans toute la capitale.',
+    photo: 'jeux2023',
+    brief: 'Des milliers de jeunes athlètes et artistes à Kinshasa.',
+    medal: 'Jeux 2023',
+  ),
+  HistoryEvent(
     2023.97,
     EventKind.life,
     'décembre 2023',
@@ -1234,6 +1451,19 @@ const historyEvents = <HistoryEvent>[
         'la première femme à ce poste dans l\'histoire du pays.',
     photo: 'suminwa',
     medal: 'Judith Suminwa · 2024',
+  ),
+  HistoryEvent(
+    2024.38,
+    EventKind.memory,
+    '19 mai 2024',
+    'Kinshasa',
+    'Tentative de coup d\'État',
+    'À l\'aube, des hommes armés conduits par Christian Malanga attaquent la résidence de Vital Kamerhe, puis entrent '
+        'au Palais de la Nation. L\'armée reprend le contrôle en quelques heures ; Malanga est tué, des dizaines '
+        'd\'assaillants arrêtés.',
+    photo: 'coup2024',
+    brief: 'Un commando attaque le Palais de la Nation ; l\'armée reprend la main.',
+    tag: 'MOMENT DIFFICILE',
   ),
   HistoryEvent(
     2024.39,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -225,14 +226,19 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     return KeyEventResult.handled;
   }
 
+  /// L'écran de jeu entier : les compteurs s'y repèrent dans le même espace que le jeu.
+  final _space = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
+    _game.space = () => _space.currentContext?.findRenderObject() as RenderBox?;
     return Scaffold(
       body: Focus(
         focusNode: _focus,
         autofocus: true,
         onKeyEvent: _onKey,
         child: Stack(
+          key: _space,
           fit: StackFit.expand,
           children: [
             GestureDetector(
@@ -373,38 +379,15 @@ class _Hud extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      GlassButton(
+                      GameRoundButton(
                         onTap: () => Navigator.of(context).pop(),
-                        padding: const EdgeInsets.all(7),
-                        radius: 14,
-                        child: Icon(
-                          Icons.close_rounded,
-                          color: Colors.white.withValues(alpha: hud.quiet ? 0.45 : 1),
-                          size: 17,
-                        ),
+                        icon: Icons.close_rounded,
+                        faint: hud.quiet,
                       ),
                       const SizedBox(width: 5),
-                      GlassButton(
-                        onTap: onPause,
-                        padding: const EdgeInsets.all(7),
-                        radius: 14,
-                        child: Icon(
-                          Icons.pause_rounded,
-                          color: Colors.white.withValues(alpha: hud.quiet ? 0.45 : 1),
-                          size: 17,
-                        ),
-                      ),
+                      GameRoundButton(onTap: onPause, icon: Icons.pause_rounded, faint: hud.quiet),
                       const SizedBox(width: 5),
-                      GlassButton(
-                        onTap: onGuide,
-                        padding: const EdgeInsets.all(7),
-                        radius: 14,
-                        child: Icon(
-                          Icons.help_outline_rounded,
-                          color: Colors.white.withValues(alpha: hud.quiet ? 0.45 : 1),
-                          size: 17,
-                        ),
-                      ),
+                      GameRoundButton(onTap: onGuide, icon: Icons.help_outline_rounded, faint: hud.quiet),
                       const SizedBox(width: 6),
                       _Reveal(
                         visible: showYear,
@@ -443,7 +426,7 @@ class _Hud extends StatelessWidget {
                     visible: showStatus,
                     faint: hud.quiet,
                     from: const Offset(0.3, 0),
-                    child: _StatusPanel(hud: hud),
+                    child: _StatusPanel(hud: hud, game: game),
                   ),
                   if (!ended && !hud.finale && !scene && hud.showMission)
                     ValueListenableBuilder(
@@ -616,7 +599,14 @@ class _Hud extends StatelessWidget {
                 child: Transform.scale(
                   scale: 0.84,
                   alignment: Alignment.bottomLeft,
-                  child: CockpitPanel(hud: hud),
+                  child: CockpitPanel(
+                    hud: hud,
+                    tankWrap: (tank) => _Anchor(
+                      game: game,
+                      id: 'fuel',
+                      child: _Bump(on: game.bumpFuel, child: tank),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -723,8 +713,10 @@ class _YearPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final flying = hud.phase != FlightPhase.ready && hud.flightSeconds >= 1;
     final left = ((2027.5 - hud.year) / 67 * 100).clamp(0, 100).ceil();
-    return Glass(
-      padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+    return GamePanel(
+      colors: hud.inZone ? GamePanel.war : const [Color(0xFF4A9BFF), Color(0xFF2367E8), Color(0xFF1748C2)],
+      edge: hud.inZone ? GamePanel.warEdge : const Color(0xFF0B2A7E),
+      padding: const EdgeInsets.fromLTRB(12, 7, 14, 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -936,29 +928,56 @@ class _StageSlot extends StatelessWidget {
 }
 
 class _StatusPanel extends StatelessWidget {
-  const _StatusPanel({required this.hud});
+  const _StatusPanel({required this.hud, required this.game});
 
   final HudState hud;
+  final ChachaGame game;
+
+  static Widget _label(String text) => Text(
+    text,
+    style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 9, fontWeight: FontWeight.w800),
+  );
 
   @override
   Widget build(BuildContext context) {
-    return Glass(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+    final debt = hud.money < 0;
+    return GamePanel(
+      padding: const EdgeInsets.fromLTRB(12, 7, 14, 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < hud.lives.clamp(0, 9); i++)
             const Padding(
-              padding: EdgeInsets.only(left: 3),
-              child: Icon(Icons.favorite_rounded, size: 14, color: ChachaColors.yellow),
+              padding: EdgeInsets.only(left: 2),
+              child: Icon(
+                Icons.favorite_rounded,
+                size: 15,
+                color: Color(0xFFFF4D6A),
+                shadows: [Shadow(color: Colors.white, blurRadius: 2)],
+              ),
             ),
           const SizedBox(width: 10),
+          _Anchor(
+            game: game,
+            id: 'points',
+            child: _Bump(
+              on: game.bumpPoints,
+              child: const Icon(
+                Icons.star_rounded,
+                size: 20,
+                color: Color(0xFFFFD233),
+                shadows: [Shadow(color: Color(0xFF8A5A00), offset: Offset(0, 1.5))],
+              ),
+            ),
+          ),
+          const SizedBox(width: 3),
           Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${hud.score}',
+              _Rolling(
+                value: hud.score,
+                format: _money,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 18,
@@ -967,43 +986,133 @@ class _StatusPanel extends StatelessWidget {
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              Text(
-                'points',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 9, fontWeight: FontWeight.w700),
-              ),
+              _label('points'),
             ],
           ),
           Container(
-            width: 1,
-            height: 22,
-            margin: const EdgeInsets.symmetric(horizontal: 12),
-            color: const Color(0x44FFFFFF),
+            width: 1.5,
+            height: 24,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            color: const Color(0x55FFFFFF),
           ),
-          _MiniNote(currency: hud.currency),
+          _Anchor(
+            game: game,
+            id: 'money',
+            child: _Bump(
+              on: game.bumpMoney,
+              child: _MiniNote(currency: hud.currency),
+            ),
+          ),
           const SizedBox(width: 6),
           Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                hud.money < 0 ? '−${_money(-hud.money)} ${hud.currency}' : '${_money(hud.money)} ${hud.currency}',
+              _Rolling(
+                value: hud.money,
+                format: (v) => v < 0 ? '−${_cash(-v)} ${hud.currency}' : '${_cash(v)} ${hud.currency}',
                 style: TextStyle(
-                  color: hud.money < 0 ? const Color(0xFFFF9A9A) : const Color(0xFF9CF0B8),
-                  fontSize: 15,
+                  color: debt ? const Color(0xFFFFB3B3) : const Color(0xFFB8FFCB),
+                  fontSize: 16,
                   height: 1.1,
                   fontWeight: FontWeight.w900,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               // La monnaie en toutes lettres : on comprend que Z veut dire zaïres. En dette, on le dit.
-              Text(
-                hud.money < 0 ? 'dette · remboursée en volant' : 'argent · ${currencyName(hud.currency)}',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 9, fontWeight: FontWeight.w700),
-              ),
+              _label(debt ? 'dette · remboursée en volant' : 'argent · ${currencyName(hud.currency)}'),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Un chiffre qui défile jusqu'à sa nouvelle valeur, comme un compteur de jeu.
+class _Rolling extends StatelessWidget {
+  const _Rolling({required this.value, required this.format, required this.style});
+
+  final int value;
+  final String Function(int) format;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: value.toDouble()),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, _) => Text(format(v.round()), maxLines: 1, softWrap: false, style: style),
+    );
+  }
+}
+
+/// Dit au jeu où se trouve ce compteur à l'écran : les pièces, étoiles et gouttes y volent.
+class _Anchor extends StatelessWidget {
+  const _Anchor({required this.game, required this.id, required this.child});
+
+  final ChachaGame game;
+  final String id;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final box = context.findRenderObject();
+      final space = game.space?.call();
+      if (box is! RenderBox || space == null || !box.attached || !space.attached || !box.hasSize) return;
+      game.anchors[id] = box.localToGlobal(box.size.center(Offset.zero), ancestor: space);
+    });
+    return child;
+  }
+}
+
+/// Le compteur sautille quand il reçoit ce qu'on vient d'attraper.
+class _Bump extends StatefulWidget {
+  const _Bump({required this.on, required this.child});
+
+  final ValueListenable<int> on;
+  final Widget child;
+
+  @override
+  State<_Bump> createState() => _BumpState();
+}
+
+class _BumpState extends State<_Bump> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+
+  void _go() => _c.forward(from: 0);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.on.addListener(_go);
+  }
+
+  @override
+  void didUpdateWidget(_Bump old) {
+    super.didUpdateWidget(old);
+    if (old.on != widget.on) {
+      old.on.removeListener(_go);
+      widget.on.addListener(_go);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.on.removeListener(_go);
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, child) => Transform.scale(scale: 1 + 0.32 * math.sin(_c.value * math.pi), child: child),
+      child: widget.child,
     );
   }
 }
@@ -1926,11 +2035,11 @@ class _TakeoffPanel extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Le kérosène manquant coûte ${_money(need)} ${hud.currency}',
+                    'Le kérosène manquant coûte ${_cash(need)} ${hud.currency}',
                     style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    'Tu as ${_money(math.max(0, hud.money))} ${hud.currency} et ${_money(hud.score)} points · il manque ${_money(math.max(0, need - has))}',
+                    'Tu as ${_cash(math.max(0, hud.money))} ${hud.currency} et ${_money(hud.score)} points · il manque ${_cash(math.max(0, need - has))}',
                     style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12),
                   ),
                 ],
@@ -2055,7 +2164,7 @@ class _TakeoffPanel extends StatelessWidget {
                         tint: const Color(0xDDCE1021),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         child: Text(
-                          'Acheter du kérosène · ${_money(game.fuelBill)} ${hud.currency}',
+                          'Acheter du kérosène · ${_cash(game.fuelBill)} ${hud.currency}',
                           style: const TextStyle(fontSize: 13),
                         ),
                       )
@@ -2091,7 +2200,7 @@ class _TakeoffPanel extends StatelessWidget {
             // Le prix se lit : le kérosène d'avion coûte cher.
             if (hud.refuel == 0)
               Text(
-                '${(100 - hud.fuel).round()} % à ${ChachaGame.fuelPrice} ${hud.currency} le pourcent · tu as ${_money(hud.money)} ${hud.currency} et ${_money(hud.score)} points',
+                '${(100 - hud.fuel).round()} % à ${_cash(ChachaGame.fuelPrice)} ${hud.currency} le pourcent · tu as ${_cash(hud.money)} ${hud.currency} et ${_money(hud.score)} points',
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 11.5),
               ),
             const SizedBox(height: 8),
@@ -2617,13 +2726,13 @@ class _EndPanelState extends State<_EndPanel> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          win ? 'Moment de gloire !' : 'Crash',
+                          win ? 'Mission accomplie !' : 'Crash',
                           style: TextStyle(color: accent, fontSize: 24, height: 1.05, fontWeight: FontWeight.w900),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           win
-                              ? 'Commandant ${pilotName.value ?? ''} · du 30 juin 1960 au 30 juin 2027'
+                              ? 'Ta mission est finie. Tu es maintenant un vrai PiloPilo ✈️'
                               : [
                                   'Commandant ${pilotName.value ?? ''}'.trim(),
                                   if (game.failWhy.isNotEmpty) game.failWhy,
@@ -2667,7 +2776,7 @@ class _EndPanelState extends State<_EndPanel> {
                   ),
                   _EndStat(
                     earned >= 0 ? 'Gagné' : 'Dépensé',
-                    '${_points(earned.abs())} ${hud.currency}',
+                    '${_cash(earned.abs())} ${hud.currency}',
                     color: earned >= 0 ? const Color(0xFF7CF0A6) : const Color(0xFFFF9A9A),
                   ),
                 ],
@@ -2708,7 +2817,7 @@ class _EndPanelState extends State<_EndPanel> {
                           : hud.medals >= 15
                           ? 'Badge d\'argent'
                           : 'Badge de bronze',
-                      'Pilote de Dipanda',
+                      'Vrai PiloPilo',
                     ),
                     _gift(Icons.school_rounded, 'Diplôme', 'Histoire du Congo 1960 – 2027'),
                     _gift(Icons.flight_rounded, 'Avion offert', 'Tous les avions du hangar'),
@@ -2727,7 +2836,11 @@ class _EndPanelState extends State<_EndPanel> {
                 children: [
                   Expanded(
                     child: _EndButton(
-                      canResume ? 'Reprendre en ${checkpoint.year.floor()}' : 'Recommencer en 1960',
+                      canResume
+                          ? 'Reprendre en ${checkpoint.year.floor()}'
+                          : win
+                          ? 'Joue encore · 1960'
+                          : 'Recommencer en 1960',
                       icon: canResume ? Icons.play_arrow_rounded : Icons.replay_rounded,
                       primary: true,
                       onTap: () => onRestart(canResume ? checkpoint : null),
@@ -2753,7 +2866,7 @@ class _EndPanelState extends State<_EndPanel> {
               ),
               if (_more) ...[
                 Text(
-                  '${hud.medals} médaillons · ${_money(hud.money)} ${hud.currency} en caisse',
+                  '${hud.medals} médaillons · ${_cash(hud.money)} ${hud.currency} en caisse',
                   textAlign: TextAlign.center,
                   style: muted,
                 ),
@@ -3434,6 +3547,9 @@ class _QuizView extends StatelessWidget {
   }
 }
 
+/// L'argent, affiché en grand comme dans le jeu.
+String _cash(int v) => _money(v * ChachaGame.cashScale);
+
 String _money(int v) {
   final s = v.abs().toString();
   final b = StringBuffer(v < 0 ? '-' : '');
@@ -3546,7 +3662,7 @@ class _CabinView extends StatelessWidget {
                 children: [
                   Expanded(
                     child: _PayButton(
-                      label: 'Payer ${_money(ChachaGame.beltsMoney)} ${game.hud.value?.currency ?? ''}',
+                      label: 'Payer ${_cash(ChachaGame.beltsMoney)} ${game.hud.value?.currency ?? ''}',
                       enabled: game.money >= ChachaGame.beltsMoney,
                       onTap: () => game.payBelts(true),
                     ),
@@ -3642,10 +3758,19 @@ class _CabinScene extends StatefulWidget {
 class _CabinSceneState extends State<_CabinScene> {
   static const _people = PassengerKind.values;
 
-  Widget _portrait(PassengerKind kind, double size) => SizedBox.square(
-    dimension: size,
-    child: CustomPaint(painter: PassengerPainter(kind)),
-  );
+  /// À chaque escale, d'autres passagers : l'ordre des sièges et les tenues changent.
+  Widget _portrait(int seat, double size) {
+    final crowd = ChachaGame.crowd;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: PassengerPainter(
+          _people[(seat + crowd * 3) % _people.length],
+          outfit: crowd == 0 ? 0 : 1 + (seat * 2 + crowd) % 6,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -3666,11 +3791,7 @@ class _CabinSceneState extends State<_CabinScene> {
             Positioned.fill(child: CustomPaint(painter: _CabinBackPainter(cols))),
             for (var i = 0; i < shown; i++)
               if (!falling || i != faller)
-                Positioned(
-                  left: cell * (i + 0.5) - size / 2,
-                  bottom: -2,
-                  child: _portrait(_people[i % _people.length], size),
-                ),
+                Positioned(left: cell * (i + 0.5) - size / 2, bottom: -2, child: _portrait(i, size)),
             Positioned.fill(child: CustomPaint(painter: _CabinFrontPainter(c, cols, shown, size))),
             if (falling && c.progress < 1)
               // Celui qui n'était pas attaché : secoué vers le haut, puis il bascule dans l'allée.
@@ -3679,10 +3800,7 @@ class _CabinSceneState extends State<_CabinScene> {
                 bottom:
                     -2 +
                     (c.progress < 0.22 ? c.progress * 70 : 15.4 - math.pow((c.progress - 0.22) / 0.78, 2) * h * 1.3),
-                child: Transform.rotate(
-                  angle: c.progress * 2.5,
-                  child: _portrait(_people[faller % _people.length], size),
-                ),
+                child: Transform.rotate(angle: c.progress * 2.5, child: _portrait(faller, size)),
               ),
           ],
         ),

@@ -300,19 +300,20 @@ class _CabinPainter extends CustomPainter {
   final double fill;
 
   static const _rows = [0.5, 0.72, 1.0];
-  static final _busts = <PassengerKind, ui.Picture>{};
+  static final _busts = <(PassengerKind, int), ui.Picture>{};
 
-  static ui.Picture _bust(PassengerKind kind) => _busts[kind] ??= () {
+  /// À chaque escale, d'autres tenues : le portrait garde sa forme, ses habits changent.
+  static ui.Picture _bust(PassengerKind kind, [int outfit = 0]) => _busts[(kind, outfit)] ??= () {
     final r = ui.PictureRecorder();
-    PassengerPainter(kind).paint(Canvas(r), const Size(100, 100));
+    PassengerPainter(kind, outfit: outfit).paint(Canvas(r), const Size(100, 100));
     return r.endRecording();
   }();
 
-  void _person(Canvas c, PassengerKind kind, Offset bottom, double size) {
+  void _person(Canvas c, PassengerKind kind, Offset bottom, double size, [int outfit = 0]) {
     c.save();
     c.translate(bottom.dx - size / 2, bottom.dy - size);
     c.scale(size / 100);
-    c.drawPicture(_bust(kind));
+    c.drawPicture(_bust(kind, outfit));
     c.restore();
   }
 
@@ -429,7 +430,14 @@ class _CabinPainter extends CustomPainter {
           final talking = seat == speaker % 12;
           final bob = math.sin(turn * (talking ? 8 : 1) + seat * 1.3) * size * (talking ? 0.03 : 0.012);
           final at = Offset(x, floor - size * 0.08 + bob);
-          _person(c, kinds[(seat * 3 + row) % kinds.length], at, size);
+          final crowd = ChachaGame.crowd;
+          _person(
+            c,
+            kinds[(seat * 3 + row + crowd * 3) % kinds.length],
+            at,
+            size,
+            crowd == 0 ? 0 : 1 + (seat + crowd) % 6,
+          );
           if (talking) {
             final dots = Paint()..color = Colors.white;
             for (var d = 0; d < 3; d++) {

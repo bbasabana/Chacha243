@@ -20,6 +20,8 @@ import 'game_screen.dart';
 import 'duel_screen.dart';
 import 'glass.dart';
 import 'hangar_screen.dart';
+import '../game/screen_widget.dart';
+import 'journey_screen.dart';
 import 'ranking_screen.dart';
 import 'soft_dialog.dart';
 import 'timeline_screen.dart';
@@ -44,6 +46,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _loadSaved();
+    ScreenWidget.opened.addListener(_shortcut);
+    if (ScreenWidget.opened.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _shortcut());
     // « Indépendance Cha Cha » à l'ouverture du jeu ; elle s'arrête au décollage.
     Music.instance.play('chacha', loop: true);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -90,8 +94,29 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    ScreenWidget.opened.removeListener(_shortcut);
     _clock.dispose();
     super.dispose();
+  }
+
+  /// Le joueur a ouvert le jeu par un raccourci de l'icône ou par le widget.
+  Future<void> _shortcut() async {
+    final what = ScreenWidget.opened.value;
+    if (what == null || !mounted) return;
+    // En plein vol, on ne coupe pas la partie.
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    ScreenWidget.opened.value = null;
+    final cp = _saved ?? await Checkpoint.load();
+    if (!mounted) return;
+    switch (what) {
+      case 'parcours':
+        _saved = cp;
+        await _journey();
+      case 'decoller':
+        await _play();
+      default:
+        await _play(from: cp != null && cp.money >= 0 ? cp : null);
+    }
   }
 
   Future<void> _play({Checkpoint? from}) async {
@@ -103,6 +128,28 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   void _hangar() => Navigator.of(context).push(_fade(const HangarScreen()));
+
+  /// Le parcours : où en est le pilote, de 1960 à 2027, et ce qu'il débloque en continuant.
+  Future<void> _journey() async {
+    final seen = await Checkpoint.loadSeen();
+    if (!mounted) return;
+    final cp = _saved;
+    final reached = cp?.year ?? flights.value.fold<double>(1960, (m, f) => math.max(m, f.year));
+    Navigator.of(context).push(
+      _fade(
+        JourneyScreen(
+          reached: reached,
+          seen: seen,
+          onPlay: cp != null && cp.money >= 0
+              ? () {
+                  Navigator.of(context).pop();
+                  _play(from: cp);
+                }
+              : null,
+        ),
+      ),
+    );
+  }
 
   static PageRoute<void> _fade(Widget page) => PageRouteBuilder(
     transitionDuration: const Duration(milliseconds: 600),
@@ -341,6 +388,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     ),
                   ],
                   items: [
+                    _Pill(
+                      icon: Icons.route_rounded,
+                      label: 'Parcours',
+                      tall: true,
+                      iconColor: const Color(0xFF7CF0A6),
+                      onTap: _journey,
+                    ),
                     _Pill(icon: Icons.warehouse_rounded, label: 'Hangar', tall: true, onTap: _hangar),
                     if (!kIsWeb)
                       _Pill(

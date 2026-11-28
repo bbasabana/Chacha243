@@ -30,6 +30,22 @@ class Reminders {
     ('Un moment d\'histoire vous attend', 'Quelques minutes de vol pour redécouvrir l\'histoire du Congo.'),
   ];
 
+  /// Le rappel du jour, en lingala : il part à 18 h les jours où le jeu n'a pas été ouvert.
+  /// Ouvrir le jeu repousse tout au lendemain : un joueur qui a joué n'est jamais dérangé le même jour.
+  static const _dailyDays = [1, 2, 4, 5];
+  static const _daily = [
+    ('Pilo, lelo opumbwi te !', 'Avion na yo ezali kozela yo na Ndjili ✈️'),
+    ('Bapasaje bazali kozela', 'Bazali na aéroport, bazali kozela pilote na bango. Yaka !'),
+    ('Kérosène etondi', 'Moteur ezali chaud. Tokende, pilo !'),
+    ('Lelo na lisolo ya Congo', 'Mokolo nini ya histoire ozali koyeba naino te ? Yaka koyeba yango.'),
+    ('Classement ezali kobongwana', 'Baninga na yo bazali koleka yo 👀'),
+    ('Tour de contrôle epai ya pilo', 'Ozali wapi ? Piste ezali libre 📡'),
+    ('Mokolo moko, vol moko', 'Kobosana te : mwa vol moke lelo.'),
+    ('PiloPilo ya solo', 'Apumbwaka mikolo nyonso 💪'),
+    ('Décollage na minute 5 ?', 'Ndjili ezali kozela yo.'),
+    ('Mbote pilo !', 'Histoire ya Congo ezali kozela yo 🇨🇩'),
+  ];
+
   static const _friday = [
     ('C\'est vendredi, commandant', 'Un petit vol pour bien commencer le week-end ?'),
     ('Mokolo ya mitano', 'Commandant, ya kobeta Chacha 243 mwa moke ?'),
@@ -83,6 +99,12 @@ class Reminders {
         // Le vendredi et le samedi ont déjà leur message.
         if (at.weekday == DateTime.friday || at.weekday == DateTime.saturday) continue;
         plan.add((at, _absent[i]));
+      }
+      final start = now.difference(DateTime(now.year)).inDays;
+      for (final days in _dailyDays) {
+        final at = DateTime(now.year, now.month, now.day + days, 18);
+        if (at.weekday == DateTime.friday || at.weekday == DateTime.saturday) continue;
+        plan.add((at, _daily[(start + days) % _daily.length]));
       }
       for (var week = 0; week < _weekends; week++) {
         final fromToday = (DateTime.friday - now.weekday) % 7 + week * 7;

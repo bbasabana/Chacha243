@@ -33,6 +33,75 @@ class ArchivePhoto {
 }
 
 const archivePhotos = <String, ArchivePhoto>{
+  // Les moments ajoutés dans la version 1.1.
+  'lovanium': ArchivePhoto('lovanium-1969.jpg', 'Des étudiants de Lovanium, 1969', credit: 'Archives', wide: true),
+  'zaiko': ArchivePhoto(
+    'zaiko-langa-langa.jpg',
+    'Nyoka Longo, pilier de Zaïko Langa Langa',
+    credit: 'Zaïko Langa Langa',
+  ),
+  'tabuley': ArchivePhoto('tabu-ley-olympia.jpg', 'Tabu Ley Rochereau sur scène', credit: 'Archives'),
+  'inga1': ArchivePhoto('inga-1.jpg', 'Le barrage d\'Inga sur le fleuve Congo', credit: 'Radio Okapi', wide: true),
+  'zairianisation': ArchivePhoto(
+    'zairianisation-1973.jpg',
+    'Mobutu à la tribune',
+    credit: 'AP / picture-alliance',
+    wide: true,
+  ),
+  'vita73': ArchivePhoto(
+    'vita-club-1973.jpg',
+    'Mobutu remet la coupe d\'Afrique à l\'AS Vita Club',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'inga2': ArchivePhoto('inga-2.jpg', 'Inga II, sur les rapides du fleuve', credit: 'Archives', wide: true),
+  'telecel': ArchivePhoto(
+    'telecel-miko-rwayitare.jpg',
+    'Miko Rwayitare, fondateur de Telecel',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'typek': ArchivePhoto('type-k-1996.jpg', 'Le marché Type K, 8 janvier 1996', credit: 'Archives', wide: true),
+  'lemera': ArchivePhoto(
+    'afdl-lemera-1996.jpg',
+    'Laurent-Désiré Kabila et les combattants de l\'AFDL',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'examen': ArchivePhoto(
+    'exam-etat-sms.jpg',
+    'Des finalistes fêtent leur réussite',
+    credit: 'Radio Okapi / John Bompengo',
+    wide: true,
+  ),
+  'birere': ArchivePhoto(
+    'hewa-bora-goma-2008.jpg',
+    'Le DC-9 de Hewa Bora à Birere, Goma',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'chebeya': ArchivePhoto('floribert-chebeya.jpg', 'Floribert Chebeya Bahizire', credit: 'Voix des Sans Voix'),
+  'mazembe2010': ArchivePhoto(
+    'mazembe-inter-2010.jpg',
+    'Le TP Mazembe face à l\'Inter Milan, Abou Dhabi',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'francophonie2012': ArchivePhoto(
+    'sommet-francophonie-2012.jpg',
+    'Le sommet de la Francophonie, Kinshasa 2012',
+    credit: 'OIF',
+    wide: true,
+  ),
+  'm23fin': ArchivePhoto('fin-m23-2013.jpg', 'Des soldats au Nord-Kivu, 2013', credit: 'Archives', wide: true),
+  'can2015': ArchivePhoto('leopards-can-2015.jpg', 'Les Léopards en action', credit: 'FECOFA'),
+  'jeux2023': ArchivePhoto(
+    'jeux-francophonie-2023.jpg',
+    'Les IXes Jeux de la Francophonie, Kinshasa 2023',
+    credit: 'CNJF',
+    wide: true,
+  ),
+  'coup2024': ArchivePhoto('coup-19-mai-2024.jpg', 'Les assaillants du 19 mai 2024', credit: 'Archives', wide: true),
   'tshombe': ArchivePhoto('moise-tshombe.jpg', 'Moïse Tshombe'),
   'mobutu': ArchivePhoto('mobutu-au-pouvoir.jpg', 'Mobutu Sese Seko'),
   'afdl': ArchivePhoto('kabila-afdl-troupes.jpg', 'Laurent-Désiré Kabila passe ses troupes en revue'),
@@ -300,6 +369,25 @@ const mealDishes = [
 const mealBeers = ['Primus', 'Turbo King', 'Castel', 'Heineken', 'Nkoyi', 'Tembo'];
 const mealSodas = ['Eau', 'Vitalo', 'Bavaria', 'Fanta', 'Coca-Cola'];
 const mealSpirits = ['Amarula', 'Chivas', 'Red Label', 'Jameson'];
+
+/// L'année où chaque boisson de marque arrive dans l'avion (dates approchées, à affiner).
+/// Les plats congolais, eux, sont servis à toutes les époques.
+const drinkSince = <String, double>{
+  'Heineken': 1987,
+  'Castel': 1990,
+  'Amarula': 1989,
+  'Vitalo': 1985,
+  'Turbo King': 2000,
+  'Tembo': 2000,
+  'Bavaria': 2005,
+  'Nkoyi': 2010,
+};
+
+/// Seulement ce qui existait cette année-là.
+List<String> inStoreAt(List<String> items, double year) => [
+  for (final d in items)
+    if (year >= (drinkSince[d] ?? 0)) d,
+];
 
 /// Les photos du menu (assets/meals).
 const mealPhotos = <String, String>{
