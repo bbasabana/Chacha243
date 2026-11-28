@@ -501,45 +501,161 @@ class MaintenanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: game.maint,
-    builder: (_, k, _) {
-      if (k == null) return const SizedBox.shrink();
-      return Align(
-        alignment: const Alignment(0, -0.55),
-        child: GamePanel(
-          radius: 16,
-          padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
-          child: SizedBox(
-            width: 230,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'ENTRETIEN AU HANGAR',
-                  style: TextStyle(
-                    color: Color(0xFFFFE27A),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                SizedBox(height: 104, child: GarageScene(progress: k)),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: k,
-                    minHeight: 6,
-                    backgroundColor: const Color(0x44000000),
-                    color: const Color(0xFF7CF0A6),
-                  ),
-                ),
-              ],
+    builder: (_, k, _) => AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      transitionBuilder: (c, a) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: Tween(begin: 0.85, end: 1.0).animate(a), child: c),
+      ),
+      child: k == null
+          ? const SizedBox.shrink()
+          : Align(
+              key: const ValueKey('entretien'),
+              alignment: const Alignment(0, -0.72),
+              child: MaintPill(progress: k),
+            ),
+    ),
+  );
+}
+
+/// Le petit loader de l'entretien en vol : une bague qui se remplit, une clé qui serre, le pourcentage.
+class MaintPill extends StatefulWidget {
+  const MaintPill({required this.progress});
+
+  final double progress;
+
+  @override
+  State<MaintPill> createState() => _MaintPillState();
+}
+
+class _MaintPillState extends State<MaintPill> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = widget.progress.clamp(0.0, 1.0);
+    return Material(type: MaterialType.transparency, child: _pill(k));
+  }
+
+  Widget _pill(double k) {
+    return Container(
+      height: 30,
+      padding: const EdgeInsets.fromLTRB(4, 3, 11, 3),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(15),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xE6203A5C), Color(0xE60E1C30)],
+        ),
+        border: Border.all(color: const Color(0x667CF0A6), width: 1),
+        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 3))],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, _) => CustomPaint(painter: _RingPainter(k, _c.value)),
             ),
           ),
-        ),
-      );
-    },
-  );
+          const SizedBox(width: 7),
+          const Text(
+            'Entretien',
+            style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.3),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 30,
+            child: Text(
+              '${(k * 100).round()} %',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: Color(0xFF7CF0A6),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// La bague verte qui se remplit, une étincelle qui court au bout, et la clé qui serre au milieu.
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.k, this.t);
+
+  final double k, t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2 - 2;
+    canvas.drawCircle(c, r, Paint()..color = const Color(0x33000000));
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..color = const Color(0x33FFFFFF),
+    );
+    final sweep = math.max(0.02, k) * math.pi * 2;
+    final rect = Rect.fromCircle(center: c, radius: r);
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round
+        ..shader = const SweepGradient(
+          colors: [Color(0xFF3FCF7A), Color(0xFF9CFFC4), Color(0xFF3FCF7A)],
+        ).createShader(rect),
+    );
+    // L'étincelle au bout de la bague.
+    final a = -math.pi / 2 + sweep;
+    final tip = c + Offset(math.cos(a), math.sin(a)) * r;
+    final glow = 0.6 + 0.4 * math.sin(t * math.pi * 2);
+    canvas.drawCircle(tip, 3.2, Paint()..color = Color.fromRGBO(156, 255, 196, 0.35 * glow));
+    canvas.drawCircle(tip, 1.5, Paint()..color = Colors.white);
+    // La clé : elle serre d'un petit coup, puis revient.
+    final turn = math.sin(t * math.pi * 2) * 0.45;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-0.8 + turn);
+    final p = Paint()..color = const Color(0xFFE8EEF5);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: const Offset(0, 1.5), width: 2.4, height: 9),
+        const Radius.circular(1.2),
+      ),
+      p,
+    );
+    // La tête ouverte de la clé.
+    final head = Path.combine(
+      PathOperation.difference,
+      Path()..addOval(Rect.fromCircle(center: const Offset(0, -3.6), radius: 3.1)),
+      Path()..addRect(Rect.fromCenter(center: const Offset(0, -5.4), width: 2.2, height: 3.6)),
+    );
+    canvas.drawPath(head, p);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter o) => o.k != k || o.t != t;
 }
