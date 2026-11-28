@@ -362,10 +362,7 @@ class Scenery {
   }
 
   static void fuelCan(Canvas c, Offset at, double r) {
-    final body = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: at, width: r * 1.5, height: r * 1.9),
-      Radius.circular(r * 0.25),
-    );
+    // Le halo rouge qui le fait voir de loin.
     c.drawCircle(
       at,
       r * 2,
@@ -374,30 +371,70 @@ class Scenery {
           colors: const [Color(0x66FF5A4A), Color(0x00FF5A4A)],
         ).createShader(Rect.fromCircle(center: at, radius: r * 2)),
     );
+    final w = r * 1.55, h = r * 1.85;
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: at + Offset(0, r * 0.12), width: w, height: h),
+      Radius.circular(r * 0.28),
+    );
+    // La tranche : l'épaisseur du bidon, en rouge sombre, décalée vers le bas et la droite.
+    c.drawRRect(body.shift(Offset(r * 0.16, r * 0.18)), Paint()..color = const Color(0xFF6E0812));
+    // La poignée creuse, au-dessus, et le bec jaune.
+    final handle = RRect.fromRectAndRadius(
+      Rect.fromLTWH(body.left + w * 0.08, body.top - r * 0.42, w * 0.5, r * 0.55),
+      Radius.circular(r * 0.16),
+    );
+    c.drawRRect(handle, Paint()..color = const Color(0xFFA30D1C));
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(handle.left + w * 0.1, handle.top + r * 0.12, w * 0.3, r * 0.2),
+        Radius.circular(r * 0.08),
+      ),
+      Paint()..color = const Color(0xFF4A050C),
+    );
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(body.right - w * 0.32, body.top - r * 0.36, w * 0.24, r * 0.42),
+        Radius.circular(r * 0.07),
+      ),
+      Paint()..color = const Color(0xFFF7D618),
+    );
+    // Le corps, éclairé par le haut à gauche.
     c.drawRRect(
       body,
       Paint()
         ..shader = const LinearGradient(
-          colors: [Color(0xFFFF6A57), Color(0xFFCE1021), Color(0xFF8E0A16)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFF8A75), Color(0xFFE0262B), Color(0xFFA30D1C)],
         ).createShader(body.outerRect),
     );
-    c.drawRect(
-      Rect.fromLTWH(at.dx + r * 0.2, at.dy - r * 1.25, r * 0.4, r * 0.35),
-      Paint()..color = const Color(0xFFF7D618),
+    // Le X embouti : un creux sombre, puis son arête claire.
+    for (final (shift, color) in [
+      (Offset(r * 0.05, r * 0.06), const Color(0xFF7A0A14)),
+      (Offset.zero, const Color(0xFFFF9C8A)),
+    ]) {
+      final x = Paint()
+        ..color = color
+        ..strokeWidth = r * 0.16
+        ..strokeCap = StrokeCap.round;
+      final m = body.center + shift;
+      c.drawLine(m + Offset(-w * 0.28, -h * 0.28), m + Offset(w * 0.28, h * 0.28), x);
+      c.drawLine(m + Offset(w * 0.28, -h * 0.28), m + Offset(-w * 0.28, h * 0.28), x);
+    }
+    // Le reflet de la lumière, et le bord blanc des objets du jeu.
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(body.left + w * 0.1, body.top + h * 0.08, w * 0.16, h * 0.62),
+        Radius.circular(r * 0.1),
+      ),
+      Paint()..color = const Color(0x55FFFFFF),
     );
-    c.drawLine(
-      at + Offset(-r * 0.4, -r * 0.4),
-      at + Offset(r * 0.4, r * 0.5),
+    c.drawRRect(
+      body,
       Paint()
-        ..color = const Color(0xCCFFFFFF)
-        ..strokeWidth = r * 0.14,
-    );
-    c.drawLine(
-      at + Offset(r * 0.4, -r * 0.4),
-      at + Offset(-r * 0.4, r * 0.5),
-      Paint()
-        ..color = const Color(0xCCFFFFFF)
-        ..strokeWidth = r * 0.14,
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.2, r * 0.12)
+        ..color = Colors.white,
     );
   }
 

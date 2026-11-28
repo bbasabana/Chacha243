@@ -868,12 +868,14 @@ class MoneySwapView extends StatefulWidget {
 
 class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProviderStateMixin {
   static const _seconds = 5.5;
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 5500));
+  // Créée tout de suite : créée seulement à la fermeture de l'écran, elle cherchait un parent déjà parti.
+  late final AnimationController _c;
   MoneySwap? _swap;
 
   @override
   void initState() {
     super.initState();
+    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 5500));
     widget.game.moneySwap.addListener(_start);
     _start();
   }

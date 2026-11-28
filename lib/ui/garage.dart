@@ -492,35 +492,52 @@ class RepairPanel extends StatelessWidget {
   }
 }
 
-/// L'entretien en vol (un kit attrapé) : une petite carte montre l'avion au hangar pendant le travail.
+/// L'entretien en vol (un kit attrapé) : un loader vert en relief apparaît tout seul à côté de l'avion,
+/// la clé serre, la bague se remplit ; il s'en va quand l'avion est à 100 %.
 class MaintenanceCard extends StatelessWidget {
   const MaintenanceCard({super.key, required this.game});
 
   final ChachaGame game;
 
+  static const width = 210.0;
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: game.maint,
-    builder: (_, k, _) => AnimatedSwitcher(
-      duration: const Duration(milliseconds: 260),
-      transitionBuilder: (c, a) => FadeTransition(
-        opacity: a,
-        child: ScaleTransition(scale: Tween(begin: 0.85, end: 1.0).animate(a), child: c),
-      ),
-      child: k == null
-          ? const SizedBox.shrink()
-          : Align(
-              key: const ValueKey('entretien'),
-              alignment: const Alignment(0, -0.72),
+    builder: (context, k, _) {
+      // La position de l'avion n'existe qu'une fois le jeu posé à l'écran : rien à montrer avant un entretien.
+      if (k == null) return const SizedBox.shrink();
+      final size = MediaQuery.sizeOf(context);
+      // Au-dessus de l'avion quand il vole bas, en dessous quand il vole haut : il ne cache jamais l'avion.
+      final above = game.planeY > size.height * 0.42;
+      final gap = game.planeLength * 0.22 + 12;
+      final left = (game.planeX - width / 2).clamp(12.0, math.max(12.0, size.width - width - 12)).toDouble();
+      return Stack(
+        children: [
+          Positioned(
+            left: left,
+            width: width,
+            top: above ? null : game.planeY + gap,
+            bottom: above ? size.height - game.planeY + gap : null,
+            // Il apparaît d'un petit bond.
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.6, end: 1),
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutBack,
+              builder: (_, v, child) => Transform.scale(scale: v, child: child),
               child: MaintPill(progress: k),
             ),
-    ),
+          ),
+        ],
+      );
+    },
   );
 }
 
-/// Le petit loader de l'entretien en vol : une bague qui se remplit, une clé qui serre, le pourcentage.
+/// Le loader de l'entretien en vol : une bague qui se remplit, une clé qui serre, une barre et le pourcentage,
+/// dans un panneau vert en relief comme les autres boutons du jeu.
 class MaintPill extends StatefulWidget {
-  const MaintPill({required this.progress});
+  const MaintPill({super.key, required this.progress});
 
   final double progress;
 
@@ -540,54 +557,84 @@ class _MaintPillState extends State<MaintPill> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final k = widget.progress.clamp(0.0, 1.0);
-    return Material(type: MaterialType.transparency, child: _pill(k));
-  }
-
-  Widget _pill(double k) {
-    return Container(
-      height: 30,
-      padding: const EdgeInsets.fromLTRB(4, 3, 11, 3),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(15),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xE6203A5C), Color(0xE60E1C30)],
-        ),
-        border: Border.all(color: const Color(0x667CF0A6), width: 1),
-        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 3))],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 24,
-            height: 24,
-            child: AnimatedBuilder(
-              animation: _c,
-              builder: (_, _) => CustomPaint(painter: _RingPainter(k, _c.value)),
-            ),
-          ),
-          const SizedBox(width: 7),
-          const Text(
-            'Entretien',
-            style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.3),
-          ),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 30,
-            child: Text(
-              '${(k * 100).round()} %',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: Color(0xFF7CF0A6),
-                fontSize: 11.5,
-                fontWeight: FontWeight.w900,
-                fontFeatures: [FontFeature.tabularFigures()],
+    return Material(
+      type: MaterialType.transparency,
+      child: GamePanel(
+        colors: GamePanel.green,
+        edge: GamePanel.greenEdge,
+        radius: 999,
+        padding: const EdgeInsets.fromLTRB(5, 5, 14, 6),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF0A4D24)),
+              child: AnimatedBuilder(
+                animation: _c,
+                builder: (_, _) => CustomPaint(painter: _RingPainter(k, _c.value)),
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'ENTRETIEN EN VOL',
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${(k * 100).round()} %',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0A4D24),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: Colors.white, width: 1.3),
+                    ),
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: math.max(0.06, k),
+                      heightFactor: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(5),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFFFFF3B0), Color(0xFFF5C518)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -601,6 +648,14 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Dessinée pour 24 points, agrandie à la taille de sa place.
+    canvas.save();
+    canvas.scale(size.width / 24);
+    _paint(canvas, const Size(24, 24));
+    canvas.restore();
+  }
+
+  void _paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
     final r = size.width / 2 - 2;
     canvas.drawCircle(c, r, Paint()..color = const Color(0x33000000));

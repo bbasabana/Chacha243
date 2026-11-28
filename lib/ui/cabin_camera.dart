@@ -4,9 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../game/chacha_game.dart';
-import '../data/cabin_talk.dart';
 import '../theme/chacha_colors.dart';
-import 'finale.dart' show TypingDots;
 import 'passenger_art.dart';
 
 /// Le petit écran de bord : la cabine vue depuis l'avant, les passagers, l'hôtesse dans l'allée.
@@ -32,13 +30,18 @@ class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProv
 
   @override
   Widget build(BuildContext context) {
-    final l = widget.shot.line;
+    // Un petit écran de bord en relief : bord blanc, tranche sombre dessous, comme les panneaux du jeu.
+    // Plus de bulles de conversation : on voit la cabine, le pilote garde les yeux sur le ciel.
     return Container(
-      width: 240,
+      width: 200,
       decoration: BoxDecoration(
-        color: const Color(0xE60B1B3A),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0x55FFFFFF)),
+        color: const Color(0xFF0B1B3A),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: const [
+          BoxShadow(color: Color(0xFF0B2A7E), offset: Offset(0, 3.5)),
+          BoxShadow(color: Color(0x55000000), blurRadius: 10, offset: Offset(0, 6)),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -46,7 +49,7 @@ class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProv
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 108,
+            height: 96,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -110,12 +113,6 @@ class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProv
               ],
             ),
           ),
-          IgnorePointer(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(7, 6, 7, 7),
-              child: _ChatLine(key: ObjectKey(l), line: l, right: widget.shot.seat.isOdd),
-            ),
-          ),
         ],
       ),
     );
@@ -149,147 +146,6 @@ class _CabinAd extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _ChatLine extends StatefulWidget {
-  const _ChatLine({super.key, required this.line, required this.right});
-
-  final TalkLine line;
-  final bool right;
-
-  @override
-  State<_ChatLine> createState() => _ChatLineState();
-}
-
-class _ChatLineState extends State<_ChatLine> with SingleTickerProviderStateMixin {
-  static const _dots = 0.55;
-  late final _clock = AnimationController(vsync: this, duration: const Duration(seconds: 4))..forward();
-
-  @override
-  void dispose() {
-    _clock.dispose();
-    super.dispose();
-  }
-
-  /// Qui parle : la maman, la grand-mère, la jeune femme ou l'homme.
-  PassengerKind get _kind {
-    final who = widget.line.speaker.toLowerCase();
-    bool has(List<String> words) => words.any(who.contains);
-    if (has(['mamie', 'grand', 'koko', 'vieille'])) return PassengerKind.grandmother;
-    if (has(['maman', 'mama', 'mère'])) return PassengerKind.mother;
-    if (has(['hôtesse', 'voisine', 'femme', 'fille', 'sœur', 'dame', 'passagère', 'étudiante'])) {
-      return PassengerKind.youngWoman;
-    }
-    return PassengerKind.youngMan;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = widget.line, kind = _kind;
-    final face = Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: const Color(0xFFCFE3FF),
-        border: Border.all(color: ChachaColors.yellow, width: 1.5),
-      ),
-      clipBehavior: Clip.antiAlias,
-      // Une vraie photo si elle a été déposée dans assets/passengers, sinon le portrait dessiné.
-      child: Image.asset(
-        'assets/passengers/${kind.name}.jpg',
-        fit: BoxFit.cover,
-        cacheWidth: 136,
-        errorBuilder: (_, _, _) => CustomPaint(painter: PassengerPainter(kind)),
-      ),
-    );
-    const radius = Radius.circular(12);
-    return AnimatedBuilder(
-      animation: _clock,
-      builder: (_, _) {
-        final s = _clock.value * 4;
-        final pop = Curves.easeOutBack.transform((s / 0.3).clamp(0.0, 1.0));
-        final perLetter = math.min(0.03, 1.3 / math.max(1, l.lingala.length));
-        final letters = ((s - _dots) / perLetter).floor().clamp(0, l.lingala.length);
-        final typed = letters >= l.lingala.length;
-        final bubble = Flexible(
-          child: Transform.scale(
-            scale: 0.7 + 0.3 * pop,
-            alignment: widget.right ? Alignment.bottomRight : Alignment.bottomLeft,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(9, 5, 9, 6),
-              decoration: BoxDecoration(
-                color: widget.right ? const Color(0xFF1F6FE0) : const Color(0xFF22355C),
-                borderRadius: BorderRadius.only(
-                  topLeft: radius,
-                  topRight: radius,
-                  bottomLeft: widget.right ? radius : const Radius.circular(3),
-                  bottomRight: widget.right ? const Radius.circular(3) : radius,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l.speaker,
-                    style: const TextStyle(color: ChachaColors.yellow, fontSize: 9, fontWeight: FontWeight.w900),
-                  ),
-                  if (s < _dots)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 2),
-                      child: Transform.scale(
-                        scale: 0.7,
-                        alignment: Alignment.centerLeft,
-                        child: TypingDots(phase: s),
-                      ),
-                    )
-                  else ...[
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: l.lingala.substring(0, letters)),
-                          TextSpan(
-                            text: l.lingala.substring(letters),
-                            style: const TextStyle(color: Colors.transparent),
-                          ),
-                        ],
-                      ),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        height: 1.15,
-                      ),
-                    ),
-                    // La traduction suit, une fois la phrase écrite.
-                    AnimatedOpacity(
-                      opacity: typed ? 1 : 0,
-                      duration: const Duration(milliseconds: 260),
-                      child: Text(
-                        l.french,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.78),
-                          fontSize: 10,
-                          fontStyle: FontStyle.italic,
-                          height: 1.15,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        );
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisAlignment: widget.right ? MainAxisAlignment.end : MainAxisAlignment.start,
-          children: widget.right ? [bubble, const SizedBox(width: 6), face] : [face, const SizedBox(width: 6), bubble],
-        );
-      },
-    );
-  }
 }
 
 class _CabinPainter extends CustomPainter {

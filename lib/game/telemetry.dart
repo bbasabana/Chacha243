@@ -488,6 +488,50 @@ class Telemetry {
   }
 
   /// Un numéro écrit en deux groupes, plus facile à lire et à dicter : 482 913.
+  /// Invites the pilot numbered [to] into my online room [room]. True once the server kept the invitation.
+  static Future<bool> inviteOnline({
+    required String room,
+    required String to,
+    required String name,
+    required Map<String, Object?> rules,
+  }) async {
+    try {
+      final r = await _http
+          .post(
+            Uri.parse('$_url/invite'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({'id': await _playerId(), 'room': room, 'to': to, 'name': name, 'rules': rules}),
+          )
+          .timeout(const Duration(seconds: 6));
+      return r.statusCode == 204;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The online invitations waiting for this pilot: (room number, host name, rules as sent, seconds ago).
+  static Future<List<(String, String, Map<String, dynamic>, int)>> onlineInvites() async {
+    try {
+      final r = await _http
+          .get(Uri.parse('$_url/invite?id=${Uri.encodeQueryComponent(await _playerId())}'))
+          .timeout(const Duration(seconds: 6));
+      if (r.statusCode != 200) return const [];
+      final list = (jsonDecode(r.body) as Map<String, dynamic>)['invites'] as List<dynamic>? ?? const [];
+      return [
+        for (final i in list.whereType<Map<String, dynamic>>())
+          if (i['room'] is String && i['rules'] is Map<String, dynamic>)
+            (
+              i['room'] as String,
+              cleanPilotName(i['host'] as String? ?? ''),
+              i['rules'] as Map<String, dynamic>,
+              (i['age'] as num?)?.toInt() ?? 0,
+            ),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   static String spaced(String no) => no.length == 6 ? '${no.substring(0, 3)} ${no.substring(3)}' : no;
 
   /// The pilot rates the game: 1 to 5 stars and a short message. True once the server kept it.
@@ -679,10 +723,14 @@ class Standing {
     required this.flights,
     required this.seconds,
     this.stale = false,
+    this.ahead = const [],
   });
 
   final int rank, total, bestScore, wins, crashes, flights, seconds;
   final double bestYear;
+
+  /// The pilots just in front of this one, closest first (at most three): who to overtake next.
+  final List<TopPilot> ahead;
 
   /// True when the phone is offline and this is the last standing it knew.
   final bool stale;
@@ -696,6 +744,9 @@ class Standing {
     'crashes': crashes,
     'flights': flights,
     'seconds': seconds,
+    'ahead': [
+      for (final a in ahead) {'place': a.place, 'name': a.name, 'year': a.year, 'arrived': a.arrived, 'score': a.score},
+    ],
   };
 
   static Standing fromJson(Map<String, dynamic> s, {bool stale = false}) {
@@ -710,6 +761,17 @@ class Standing {
       flights: n('flights'),
       seconds: n('seconds'),
       stale: stale,
+      ahead: [
+        for (final a in (s['ahead'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>())
+          TopPilot(
+            (a['place'] as num?)?.toInt() ?? 0,
+            cleanPilotName(a['name'] as String? ?? ''),
+            (a['year'] as num?)?.toInt() ?? 1960,
+            a['arrived'] == true,
+            (a['score'] as num?)?.toInt() ?? 0,
+            null,
+          ),
+      ],
     );
   }
 }

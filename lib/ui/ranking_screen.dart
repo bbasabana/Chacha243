@@ -10,6 +10,7 @@ import '../game/play_games.dart';
 import '../game/telemetry.dart';
 import '../theme/chacha_colors.dart';
 import 'glass.dart';
+import 'medal_icon.dart';
 
 /// Le classement du pilote : sa place, sa médaille, jusqu'où il a volé, son meilleur score.
 class RankingScreen extends StatefulWidget {
@@ -64,23 +65,19 @@ class _RankingScreenState extends State<RankingScreen> {
               children: [
                 Row(
                   children: [
-                    GlassButton(
-                      onTap: () => Navigator.of(context).pop(),
-                      padding: const EdgeInsets.all(10),
-                      radius: 16,
-                      child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 20),
-                    ),
-                    const SizedBox(width: 14),
+                    GameRoundButton(onTap: () => Navigator.of(context).pop(), icon: Icons.arrow_back_rounded, size: 38),
+                    const SizedBox(width: 12),
+                    const Icon(Icons.emoji_events_rounded, color: ChachaColors.yellow, size: 24),
+                    const SizedBox(width: 8),
                     const Text(
                       'Mon classement',
                       style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
                     ),
                     const Spacer(),
-                    GlassButton(
+                    GameRoundButton(
                       onTap: () => setState(() => _standing = Telemetry.standing()),
-                      padding: const EdgeInsets.all(10),
-                      radius: 16,
-                      child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 20),
+                      icon: Icons.refresh_rounded,
+                      size: 38,
                     ),
                   ],
                 ),
@@ -114,17 +111,18 @@ class _RankingScreenState extends State<RankingScreen> {
   /// Hors connexion : un bandeau doux, les données gardées sur le téléphone, et une nouvelle demande toute seule.
   Widget _banner() => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: Glass(
+    child: GamePanel(
+      colors: GamePanel.gold,
+      edge: GamePanel.goldEdge,
       radius: 14,
-      tint: const Color(0x55F7D618),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
         children: [
           const Icon(Icons.cloud_off_rounded, color: Colors.white, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Pas de connexion : voici ta dernière place connue. Elle se met à jour toute seule dès que tu es en ligne.',
+              'Hors connexion : ta dernière place connue. Elle se met à jour dès que tu es en ligne.',
               style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
             ),
           ),
@@ -167,108 +165,294 @@ class _RankingScreenState extends State<RankingScreen> {
     );
   }
 
+  static String _place(int n) => n == 1 ? '1er' : '${n}e';
+
   Widget _content(Standing s) {
     final mine = medalFor(s.bestYear, s.wins);
     final next = nextMedal(s.bestYear, s.wins);
-    Widget fact(String label, String value) => Expanded(
-      child: Glass(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    // Jusqu'à la prochaine médaille : la part du chemin faite depuis la médaille d'avant.
+    final from = mine == null ? 1960 : (mine == medals.last ? 2027 : mine.from);
+    final k = next == null ? 1.0 : ((s.bestYear - from) / (next.from - from)).clamp(0.0, 1.0);
+    final wide = MediaQuery.sizeOf(context).width > 640;
+    final hero = _hero(s, mine, next, k);
+    final rivals = _rivals(s);
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 20),
+      children: [
+        if (wide)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 11, child: hero),
+                const SizedBox(width: 12),
+                Expanded(flex: 9, child: rivals),
+              ],
+            ),
+          )
+        else ...[
+          hero,
+          const SizedBox(height: 12),
+          rivals,
+        ],
+        const SizedBox(height: 12),
+        Row(
           children: [
-            Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12)),
-            const SizedBox(height: 2),
+            _fact(Icons.flag_rounded, 'Plus loin', s.wins > 0 ? '2027 ✓' : '${s.bestYear.floor()}'),
+            const SizedBox(width: 10),
+            _fact(Icons.star_rounded, 'Meilleur score', _score(s.bestScore)),
+            const SizedBox(width: 10),
+            _fact(Icons.flight_takeoff_rounded, 'Vols', '${s.flights}'),
+            const SizedBox(width: 10),
+            _fact(Icons.timer_rounded, 'Temps de jeu', _clock(s.seconds)),
+          ],
+        ),
+        _title('LES MÉDAILLES'),
+        Row(
+          children: [
+            for (final m in medals) ...[
+              if (m != medals.first) const SizedBox(width: 8),
+              Expanded(child: _medalTile(m, mine, s)),
+            ],
+          ],
+        ),
+        const SizedBox(height: 16),
+        const AchievementsPanel(),
+      ],
+    );
+  }
+
+  static Widget _title(String t) => Padding(
+    padding: const EdgeInsets.only(top: 14, bottom: 8, left: 2),
+    child: Text(
+      t,
+      style: const TextStyle(color: ChachaColors.yellow, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.4),
+    ),
+  );
+
+  /// Ma place en grand, ma médaille dessinée, et la barre jusqu'à la suivante.
+  Widget _hero(Standing s, Medal? mine, Medal? next, double k) => GamePanel(
+    padding: const EdgeInsets.fromLTRB(14, 12, 16, 14),
+    child: Row(
+      children: [
+        MedalIcon(mine, size: 74),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    _place(s.rank),
+                    style: const TextStyle(color: Colors.white, fontSize: 40, height: 1, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '/ ${_score(s.total)}',
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                mine == null ? 'Pilo Pilo · pas encore de médaille' : 'Pilo Pilo · médaille ${mine.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: mine == null ? Colors.white : Color.lerp(mine.color, Colors.white, 0.35),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              if (next != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 13,
+                  width: double.infinity,
+                  child: CustomPaint(painter: _BarPainter(k, next.color)),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  next == medals.last
+                      ? 'Diamant : arrive à Kinshasa en 2027'
+                      : '${next.name} : vole jusqu\'en ${next.from}',
+                  style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Les pilotes juste devant moi, puis moi : on voit qui dépasser au prochain vol.
+  Widget _rivals(Standing s) {
+    Widget row(int place, String name, String what, {bool me = false}) => Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(5, 4, 10, 4),
+        decoration: BoxDecoration(
+          color: me ? const Color(0xFFF5A800) : const Color(0x22FFFFFF),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: me ? Colors.white : const Color(0x33FFFFFF), width: 1.5),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: me ? Colors.white : const Color(0xFF0B2A7E),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                _place(place),
+                style: TextStyle(
+                  color: me ? const Color(0xFF8A4E00) : Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w900),
+              ),
+            ),
             Text(
-              value,
-              style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900),
+              what,
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
             ),
           ],
         ),
       ),
     );
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 20),
-      children: [
-        Glass(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+    final first = s.ahead.firstOrNull;
+    return GamePanel(
+      colors: GamePanel.green,
+      edge: GamePanel.greenEdge,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
             children: [
-              Icon(Icons.workspace_premium_rounded, size: 64, color: mine?.color ?? Colors.white24),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${s.rank}${s.rank == 1 ? 'er' : 'e'} sur ${s.total} Pilo Pilo',
-                      style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      mine == null ? 'Pas encore de médaille' : 'Médaille ${mine.name}',
-                      style: TextStyle(color: mine?.color ?? Colors.white70, fontWeight: FontWeight.w800, fontSize: 15),
-                    ),
-                    if (next != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        next == medals.last
-                            ? 'Diamant : arrive à Kinshasa le 30 juin 2027'
-                            : '${next.name} : vole jusqu\'en ${next.from}',
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12.5),
-                      ),
-                    ],
-                  ],
+              const Icon(Icons.trending_up_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 6),
+              Text(
+                s.rank == 1 ? 'TU ES EN TÊTE' : 'DEVANT TOI',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            fact('Plus loin', s.wins > 0 ? '2027 ✓' : '${s.bestYear.floor()}'),
-            const SizedBox(width: 10),
-            fact('Meilleur score', _score(s.bestScore)),
-            const SizedBox(width: 10),
-            fact('Vols', '${s.flights}'),
-            const SizedBox(width: 10),
-            fact('Temps de jeu', _clock(s.seconds)),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'LES MÉDAILLES',
-          style: const TextStyle(
-            color: ChachaColors.yellow,
-            fontSize: 12,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1.4,
+          for (final a in s.ahead.reversed) row(a.place, a.name, a.arrived ? '2027 ✓' : '${a.year}'),
+          row(s.rank, pilotName.value ?? 'Moi', s.wins > 0 ? '2027 ✓' : '${s.bestYear.floor()}', me: true),
+          const SizedBox(height: 7),
+          Text(
+            s.rank == 1
+                ? 'Personne devant toi : garde ta place !'
+                : first == null
+                ? 'Vole plus loin pour monter au classement.'
+                : first.arrived
+                ? 'Arrive à Kinshasa en 2027 pour dépasser ${first.name}.'
+                : 'Vole jusqu\'en ${first.year + 1} pour dépasser ${first.name} !',
+            style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
           ),
-        ),
-        const SizedBox(height: 6),
-        for (final m in medals)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(
+        ],
+      ),
+    );
+  }
+
+  Widget _fact(IconData icon, String label, String value) => Expanded(
+    child: GamePanel(
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+      child: Row(
+        children: [
+          Icon(icon, color: ChachaColors.yellow, size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.workspace_premium_rounded, color: m.color),
-                const SizedBox(width: 10),
-                Text(
-                  m.name,
-                  style: TextStyle(color: m.color, fontWeight: FontWeight.w900),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+                  ),
                 ),
-                const SizedBox(width: 10),
                 Text(
-                  m == medals.last ? 'arriver en 2027' : 'voler jusqu\'en ${m.from}',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8)),
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
                 ),
-                if (m == mine) ...[const Spacer(), const Text('ta médaille ✓', style: TextStyle(color: Colors.white))],
               ],
             ),
           ),
-        const SizedBox(height: 16),
-        const AchievementsPanel(),
-      ],
+        ],
+      ),
+    ),
+  );
+
+  /// Une médaille du tableau : gagnée en couleur, celle à venir avec son année, la mienne marquée.
+  Widget _medalTile(Medal m, Medal? mine, Standing s) {
+    final got = s.wins > 0 || (m != medals.last && s.bestYear >= m.from);
+    final isMine = m == mine;
+    return GamePanel(
+      colors: isMine
+          ? GamePanel.gold
+          : (got ? GamePanel.blue : const [Color(0xFF3A4A66), Color(0xFF2B3852), Color(0xFF212C42)]),
+      edge: isMine ? GamePanel.goldEdge : (got ? GamePanel.blueEdge : const Color(0xFF141B2A)),
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          children: [
+            MedalIcon(m, size: 40, locked: !got),
+            const SizedBox(height: 4),
+            Text(
+              m.name,
+              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
+            ),
+            Text(
+              isMine ? 'la tienne ✓' : (m == medals.last ? 'arriver en 2027' : 'dès ${m.from}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: got ? 1 : 0.75),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -317,21 +501,32 @@ class AchievementsPanel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [for (final a in Achievement.values) _tile(a, got.contains(a))]),
+            LayoutBuilder(
+              builder: (_, box) {
+                final cols = box.maxWidth > 700 ? 3 : 2;
+                final w = (box.maxWidth - 10 * (cols - 1)) / cols;
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [for (final a in Achievement.values) _tile(a, got.contains(a), w)],
+                );
+              },
+            ),
           ],
         );
       },
     );
   }
 
-  Widget _tile(Achievement a, bool won) {
+  Widget _tile(Achievement a, bool won, double width) {
     final done = Achievements.progress.value[a] ?? 0;
     return SizedBox(
-      width: 214,
-      child: Glass(
+      width: width,
+      child: GamePanel(
         radius: 16,
-        tint: won ? a.color.withValues(alpha: 0.22) : ChachaColors.glassFill,
-        padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
+        colors: won ? GamePanel.green : const [Color(0xFF3A4A66), Color(0xFF2B3852), Color(0xFF212C42)],
+        edge: won ? GamePanel.greenEdge : const Color(0xFF141B2A),
+        padding: const EdgeInsets.fromLTRB(8, 7, 10, 8),
         child: Row(
           children: [
             Container(
@@ -386,4 +581,40 @@ class AchievementsPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// La barre jusqu'à la prochaine médaille : un rail bleu bordé de blanc, rempli de la couleur de la médaille.
+class _BarPainter extends CustomPainter {
+  _BarPainter(this.k, this.color);
+
+  final double k;
+  final Color color;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final r = Radius.circular(s.height / 2);
+    final track = RRect.fromRectAndRadius(Offset.zero & s, r);
+    c.drawRRect(track, Paint()..color = const Color(0xFF0B2A7E));
+    final w = math.max(s.height, s.width * k.clamp(0.0, 1.0));
+    final fill = RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, w, s.height), r);
+    c.drawRRect(
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(color, Colors.white, 0.5)!, color],
+        ).createShader(fill.outerRect),
+    );
+    c.drawRRect(
+      track,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = Colors.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BarPainter old) => old.k != k || old.color != color;
 }

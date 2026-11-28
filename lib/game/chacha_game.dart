@@ -763,6 +763,31 @@ class ChachaGame extends FlameGame {
 
   bool get _offRecord => autopilot || duel;
 
+  /// Les pilotes juste devant moi au classement (nom, place, meilleure année), lus avant le vol.
+  /// Quand l'avion dépasse leur année, on le dit : on voit qu'on monte.
+  List<(String, int, int)> rivals = const [];
+  final _passed = <int>{};
+
+  /// Combien de pilotes du classement ce vol a déjà dépassés.
+  int get rivalsPassed => _passed.length;
+
+  void _passRivals() {
+    if (_offRecord || _zone != null) return;
+    for (final (name, place, best) in rivals) {
+      if (year.floor() <= best || !_passed.add(place)) continue;
+      _queueBanner(
+        FlightBanner(
+          'Tu dépasses $name au classement !',
+          '$name volait jusqu\'en $best · tu prends la ${place == 1 ? '1re' : '${place}e'} place',
+          color: const Color(0xFF7CF0A6),
+        ),
+        seconds: 5,
+      );
+      onSound?.call('etoile');
+      return;
+    }
+  }
+
   // Entrées
   bool boost = false;
 
@@ -2582,6 +2607,7 @@ class ChachaGame extends FlameGame {
       _yearSent = year.floor();
       _report('year');
       _yearMedals();
+      _passRivals();
     }
     // Chaque nouvelle année devient le point de reprise, guerre comprise : après un crash en 1962,
     // on reprend en 1962, au milieu de la sécession, avec les vagues déjà passées.
@@ -2889,11 +2915,6 @@ class ChachaGame extends FlameGame {
     _cue(
       () => talk.value = CabinTalk([TalkLine('Commandant', b.oursLingala, b.ours.replaceAll('{to}', tr.to))]),
       6.5,
-      hide: () => talk.value = null,
-    );
-    _cue(
-      () => talk.value = const CabinTalk([TalkLine('Passagers', 'Ha ha ha !', 'Ha ha ha !')]),
-      3.5,
       hide: () => talk.value = null,
     );
     _nextTalk = t + 20;
@@ -5253,15 +5274,15 @@ class ChachaGame extends FlameGame {
 
   double _cameraLineTime(TalkLine l) => _lineTime(l);
 
-  /// Une conversation passe comme un message : rien d'autre à l'écran tant qu'ils parlent.
+  /// La caméra de la cabine passe un instant, sans bulles de conversation : le pilote garde les yeux sur le ciel.
   void _converse(List<TalkLine> lines, {bool first = false}) => _cue(
     () {
-      _camTalk = lines;
+      _camTalk = lines.take(1).toList();
       _camLine = 0;
       _camFrom = _rng.nextInt(12);
       _showCameraLine();
     },
-    lines.fold(0.0, (sum, l) => sum + _cameraLineTime(l)),
+    7,
     hide: () {
       _camTalk = null;
       cabinCamera.value = null;
@@ -7942,12 +7963,7 @@ class ChachaGame extends FlameGame {
         invulnerable = math.max(invulnerable, _maintTime + 0.4);
         _burst(p.x, p.y, 24, const [Color(0xFF5AB4FF), Colors.white], speed: 220, size: 4);
         onSound?.call('kit');
-        _float(
-          'Kit pris · entretien en cours, commandes bloquées un instant…',
-          planeX,
-          planeY - planeLength * 0.3,
-          const Color(0xFF8FD0FF),
-        );
+        _float('Kit pris !', planeX, planeY - planeLength * 0.3, const Color(0xFF8FD0FF));
     }
     _pushHud();
   }
@@ -8260,7 +8276,24 @@ class ChachaGame extends FlameGame {
             ),
             textDirection: TextDirection.ltr,
           )..layout();
-          label.paint(canvas, at + Offset(-label.width / 2, p.radius * _unit + 3 * _unit));
+          // L'étiquette dans une pastille rouge bordée de blanc, comme les boutons du jeu.
+          final tag = Rect.fromLTWH(
+            at.dx - label.width / 2 - 5 * _unit,
+            at.dy + p.radius * _unit + 5 * _unit,
+            label.width + 10 * _unit,
+            label.height + 3 * _unit,
+          );
+          final pill = RRect.fromRectAndRadius(tag, Radius.circular(tag.height / 2));
+          canvas.drawRRect(pill.shift(Offset(0, 1.5 * _unit)), Paint()..color = const Color(0xFF6E0812));
+          canvas.drawRRect(pill, Paint()..color = const Color(0xFFD62839));
+          canvas.drawRRect(
+            pill,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.2 * _unit
+              ..color = Colors.white,
+          );
+          label.paint(canvas, Offset(tag.left + 5 * _unit, tag.top + 1.5 * _unit));
           if (p.ad != null) Ads.chip(canvas, at - Offset(0, (p.radius + 13) * _unit), 11 * _unit, p.ad!);
         case _PickupKind.ball:
           Scenery.football(canvas, at, p.radius * _unit, t);

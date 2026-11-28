@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../game/achievements.dart';
 import '../game/chacha_game.dart';
 import '../game/duel.dart';
+import '../game/duel_history.dart';
 import '../game/telemetry.dart';
 import '../theme/chacha_colors.dart';
 import 'glass.dart';
@@ -126,6 +127,7 @@ class _DuelOverlayState extends State<DuelOverlay> {
     if (net.outcome != null && !_sent) {
       _sent = true;
       Telemetry.sendDuel({'kind': 'result', ...net.result()});
+      DuelHistory.finish(net);
       if (net.outcome!.winners.contains(net.myId)) Achievements.step(Achievement.duel);
     }
     if (mounted) setState(() {});
