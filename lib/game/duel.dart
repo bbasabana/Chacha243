@@ -7,6 +7,7 @@ import 'package:bonsoir/bonsoir.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 
 /// Le Duel : jusqu'à quatre pilotes sur le même Wi-Fi se lancent un défi.
 ///
@@ -507,10 +508,113 @@ class DuelFinder extends ChangeNotifier {
   }
 }
 
-class _Conn {
-  _Conn(this.socket);
+/// Le fil vers un autre téléphone : une connexion sur le Wi-Fi, ou le relais en ligne.
+abstract class _Pipe {
+  void send(String line);
+  void destroy();
+}
 
+class _SocketPipe implements _Pipe {
+  _SocketPipe(this.socket);
   final Socket socket;
+
+  @override
+  void send(String line) {
+    try {
+      socket.write('$line\n');
+    } catch (_) {}
+  }
+
+  @override
+  void destroy() => socket.destroy();
+}
+
+class _RelayPipe implements _Pipe {
+  _RelayPipe(this.relay, this.to);
+  final DuelRelay relay;
+  final String to;
+
+  @override
+  void send(String line) => relay.post(to, line);
+
+  @override
+  void destroy() {}
+}
+
+/// Le relais en ligne, pour jouer avec un ami qui n'est pas sur le même Wi-Fi.
+///
+/// La salle porte le numéro de pilote de l'organisateur. Environ une fois par seconde, le téléphone dépose
+/// ses lignes sur waddiel.pro et relève celles qui l'attendent : quelques centaines d'octets, rien n'est gardé.
+class DuelRelay {
+  DuelRelay({required this.room, required this.myId, required this.isHost, required this.onLine});
+
+  static const _url = 'https://waddiel.pro/api/v1/chacha/live';
+
+  final String room, myId;
+  final bool isHost;
+
+  /// Une ligne reçue, et de qui (« h » : l'organisateur ; sinon l'identifiant de l'invité).
+  final void Function(String from, String line) onLine;
+
+  /// La réponse du serveur quand il refuse (404 : la salle n'est pas ouverte ; 409 : pleine).
+  void Function(int status)? onRefused;
+
+  final _out = <Map<String, String>>[];
+  final _http = http.Client();
+  Timer? _timer;
+  bool _busy = false, closed = false;
+
+  void start() {
+    _timer = Timer.periodic(const Duration(milliseconds: 800), (_) => _call());
+    _call();
+  }
+
+  void post(String to, String line) {
+    if (!closed && _out.length < 60) _out.add({'to': to, 'line': line});
+    // Une ligne importante (le départ, un crash) part sans attendre le prochain battement.
+    if (!_busy) Timer.run(_call);
+  }
+
+  Future<void> _call({bool bye = false}) async {
+    if (_busy && !bye) return;
+    _busy = true;
+    final out = _out.take(20).toList();
+    try {
+      final r = await _http
+          .post(
+            Uri.parse(_url),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({'id': myId, 'room': room, 'host': isHost, 'out': out, if (bye) 'bye': true}),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (r.statusCode == 200) {
+        _out.removeRange(0, math.min(out.length, _out.length));
+        final b = jsonDecode(r.body);
+        if (b is Map && b['in'] is List) {
+          for (final m in b['in'] as List) {
+            if (m is Map && m['from'] is String && m['line'] is String)
+              onLine(m['from'] as String, m['line'] as String);
+          }
+        }
+      } else {
+        onRefused?.call(r.statusCode);
+      }
+    } catch (_) {}
+    _busy = false;
+  }
+
+  void close() {
+    if (closed) return;
+    closed = true;
+    _timer?.cancel();
+    _call(bye: true).whenComplete(_http.close);
+  }
+}
+
+class _Conn {
+  _Conn(this.pipe);
+
+  final _Pipe pipe;
   final buffer = StringBuffer();
   String? player;
   int bytes = 0;
@@ -557,7 +661,7 @@ class DuelNet extends ChangeNotifier {
     try {
       final s = await Socket.connect(address, port, timeout: const Duration(seconds: 5));
       net._attach(s);
-      net._send(s, {'t': 'join', 'id': myId, 'n': myName, 'k': code, 'v': duelTerms});
+      net._send(net._upstream!, {'t': 'join', 'id': myId, 'n': myName, 'k': code, 'v': duelTerms});
       // On attend la réponse de l'organisateur : la salle, ou un refus.
       final done = Completer<bool>();
       void check() {
@@ -582,6 +686,74 @@ class DuelNet extends ChangeNotifier {
     }
   }
 
+  /// L'organisateur ouvre sa salle en ligne : ses amis l'entrent avec son numéro de pilote.
+  static Future<DuelNet?> hostOnline({
+    required String myId,
+    required String myName,
+    required DuelRules rules,
+    required String number,
+    String rematchOf = '',
+  }) async {
+    final rnd = math.Random.secure();
+    String hex(int n) => List.generate(n, (_) => rnd.nextInt(16).toRadixString(16)).join();
+    final net = DuelNet._(true, myId, myName, rules, hex(12), number, rematchOf)..online = true;
+    net._players[myId] = DuelPlayer(myId, myName)..year = rules.start.toDouble();
+    final relay = DuelRelay(room: number, myId: myId, isHost: true, onLine: net._fromRelay);
+    net._relay = relay
+      ..onRefused = (status) {
+        if (status == 403) net.refusal = 'Ce numéro n\'est pas le tien.';
+        net.notifyListeners();
+      };
+    relay.start();
+    net._keep();
+    return net;
+  }
+
+  /// L'invité entre dans la salle en ligne d'un ami, avec le numéro de pilote de cet ami.
+  static Future<DuelNet?> joinOnline({required String myId, required String myName, required String number}) async {
+    lastRefusal = null;
+    final net = DuelNet._(false, myId, myName, const DuelRules(), '', number)..online = true;
+    try {
+      final relay = DuelRelay(room: number, myId: myId, isHost: false, onLine: net._fromRelay);
+      net._relay = relay
+        ..onRefused = (status) {
+          net.refusal ??= status == 404
+              ? 'La salle de ce pilote n\'est pas ouverte. Demande-lui d\'ouvrir sa salle en ligne.'
+              : (status == 409 ? 'La salle est pleine.' : 'Le serveur refuse l\'entrée.');
+          net.notifyListeners();
+        };
+      final host = _Conn(_RelayPipe(relay, 'h'));
+      net._host = host;
+      net._upstream = host.pipe;
+      relay.start();
+      net._send(host.pipe, {'t': 'join', 'id': myId, 'n': myName, 'k': number, 'v': duelTerms});
+      final done = Completer<bool>();
+      void check() {
+        if (net.refusal != null || net.duelId.isNotEmpty) {
+          if (!done.isCompleted) done.complete(net.refusal == null);
+        }
+      }
+
+      net.addListener(check);
+      final ok = await done.future.timeout(const Duration(seconds: 10), onTimeout: () => false);
+      net.removeListener(check);
+      if (ok) net._keep();
+      if (!ok) {
+        net.refusal ??= 'La salle ne répond pas.';
+        lastRefusal = net.refusal;
+        net.close();
+        return null;
+      }
+      return net;
+    } catch (_) {
+      net.close();
+      return null;
+    }
+  }
+
+  /// Pourquoi la dernière entrée en ligne a échoué, à montrer au joueur.
+  static String? lastRefusal;
+
   final bool isHost;
   final String myId, myName;
   DuelRules rules;
@@ -595,7 +767,41 @@ class DuelNet extends ChangeNotifier {
   String? refusal;
 
   ServerSocket? _server;
-  Socket? _upstream;
+  _Pipe? _upstream;
+  DuelRelay? _relay;
+
+  /// Le duel passe par le relais en ligne, pas par le Wi-Fi.
+  bool online = false;
+
+  /// Une ligne arrivée par le relais : d'un invité (son identifiant) ou de l'organisateur (« h »).
+  void _fromRelay(String from, String line) {
+    if (closed) return;
+    final _Conn c;
+    if (isHost) {
+      final known = _clients.where((x) => x.pipe is _RelayPipe && (x.pipe as _RelayPipe).to == from).firstOrNull;
+      if (known != null) {
+        c = known;
+      } else {
+        if (started || _clients.length >= duelMaxPlayers - 1) {
+          _relay?.post(
+            from,
+            jsonEncode({'t': 'no', 'why': started ? 'Le duel a déjà commencé.' : 'La salle est pleine.'}),
+          );
+          return;
+        }
+        c = _Conn(_RelayPipe(_relay!, from));
+        _clients.add(c);
+      }
+    } else {
+      if (from != 'h' || _host == null) return;
+      c = _host!;
+    }
+    c.heard = DateTime.now().millisecondsSinceEpoch;
+    c.bytes += line.length;
+    if (c.bytes > 400000) return _onDrop(c, destroy: true);
+    if (line.length <= 2400) _onLine(c, line);
+  }
+
   final _clients = <_Conn>[];
   final _players = <String, DuelPlayer>{};
   RawDatagramSocket? _beacon;
@@ -668,7 +874,7 @@ class DuelNet extends ChangeNotifier {
           if (now - c.heard > (started ? 20000 : 9000)) _onDrop(c, destroy: true);
         }
       } else if (_host case final h?) {
-        if (!started) _send(h.socket, {'t': 'ping'});
+        if (!started) _send(h.pipe, {'t': 'ping'});
         if (now - h.heard > (started ? 15000 : 9000)) _onDrop(h, destroy: true);
       }
     });
@@ -676,8 +882,9 @@ class DuelNet extends ChangeNotifier {
 
   void _accept(Socket s) {
     if (started || _clients.length >= duelMaxPlayers - 1) {
-      _send(s, {'t': 'no', 'why': started ? 'Le duel a déjà commencé.' : 'La salle est pleine.'});
-      s.destroy();
+      final p = _SocketPipe(s);
+      _send(p, {'t': 'no', 'why': started ? 'Le duel a déjà commencé.' : 'La salle est pleine.'});
+      p.destroy();
       return;
     }
     _attach(s);
@@ -701,11 +908,11 @@ class DuelNet extends ChangeNotifier {
   // ----------------------------------------------------------------- réseau
 
   void _attach(Socket s) {
-    final c = _Conn(s);
+    final c = _Conn(_SocketPipe(s));
     if (isHost) {
       _clients.add(c);
     } else {
-      _upstream = s;
+      _upstream = c.pipe;
       _host = c;
     }
     s.setOption(SocketOption.tcpNoDelay, true);
@@ -743,7 +950,7 @@ class DuelNet extends ChangeNotifier {
   }
 
   void _onDrop(_Conn c, {bool destroy = false}) {
-    if (destroy) c.socket.destroy();
+    if (destroy) c.pipe.destroy();
     if (isHost) {
       if (!_clients.remove(c)) return;
       final id = c.player;
@@ -769,15 +976,11 @@ class DuelNet extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _send(Socket s, Map<String, Object?> m) {
-    try {
-      s.write('${jsonEncode(m)}\n');
-    } catch (_) {}
-  }
+  void _send(_Pipe p, Map<String, Object?> m) => p.send(jsonEncode(m));
 
   void _broadcast(Map<String, Object?> m) {
     for (final c in _clients) {
-      _send(c.socket, m);
+      _send(c.pipe, m);
     }
   }
 
@@ -796,23 +999,23 @@ class DuelNet extends ChangeNotifier {
       case 'join':
         final id = m['id'], name = m['n'];
         if (id is! String || id.length < 8 || id.length > 64 || name is! String || m['k'] != code) {
-          _send(c.socket, {'t': 'no', 'why': 'Le code ne correspond pas.'});
+          _send(c.pipe, {'t': 'no', 'why': 'Le code ne correspond pas.'});
           return _onDrop(c, destroy: true);
         }
         if (m['v'] != duelTerms) {
-          _send(c.socket, {'t': 'no', 'why': 'Les conditions ont changé : mets le jeu à jour.'});
+          _send(c.pipe, {'t': 'no', 'why': 'Les conditions ont changé : mets le jeu à jour.'});
           return _onDrop(c, destroy: true);
         }
         // Le même pilote revient (son jeu s'est fermé, son Wi-Fi a sauté) : l'ancien fil est oublié.
         if (_players.containsKey(id) && id != myId) {
           for (final old in _clients.where((o) => o != c && o.player == id).toList()) {
             _clients.remove(old);
-            old.socket.destroy();
+            old.pipe.destroy();
           }
           _players.remove(id);
         }
         if (_players.containsKey(id) || _players.length >= duelMaxPlayers) {
-          _send(c.socket, {'t': 'no', 'why': 'Tu es déjà dans cette salle, ou elle est pleine.'});
+          _send(c.pipe, {'t': 'no', 'why': 'Tu es déjà dans cette salle, ou elle est pleine.'});
           return _onDrop(c, destroy: true);
         }
         c.player = id;
@@ -1025,10 +1228,11 @@ class DuelNet extends ChangeNotifier {
     _alive?.cancel();
     _beacon?.close();
     for (final c in [..._clients]) {
-      c.socket.destroy();
+      c.pipe.destroy();
     }
     _upstream?.destroy();
     _server?.close();
+    _relay?.close();
     _clients.clear();
   }
 

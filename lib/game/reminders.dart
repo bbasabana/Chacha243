@@ -1,12 +1,19 @@
 import '../ui/onboarding_screen.dart';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'checkpoint.dart';
+
 /// Les rappels du jeu, préparés sur le téléphone : rien ne passe par un serveur.
-/// À chaque ouverture, le calendrier repart à zéro : un joueur qui revient n'est pas relancé pour son absence.
+///
+/// Ils ne doivent jamais déranger : un seul par jour au plus, sans son ni vibration, à l'heure où le joueur
+/// joue d'habitude (jamais la nuit), et de plus en plus espacés tant qu'il ne revient pas. Un joueur qui joue
+/// souvent est relancé dès le lendemain ; un joueur de passage, seulement quelques jours plus tard.
+/// À chaque ouverture, le calendrier repart à zéro : un joueur qui revient n'est jamais relancé pour son absence.
 class Reminders {
   Reminders._();
 
@@ -14,25 +21,21 @@ class Reminders {
 
   static final _plugin = FlutterLocalNotificationsPlugin();
   static const _launches = 'reminders_launches';
+  static const _hoursKey = 'reminders_hours', _daysKey = 'reminders_days';
 
-  /// Les jours d'absence après lesquels on écrit, en alternant français et lingala.
-  static const _absentDays = [3, 6, 10, 15, 21];
-  static const _weekends = 4;
+  /// Les jours après la dernière partie où l'on écrit : un habitué, puis un joueur de passage.
+  static const _habitGaps = [1, 2, 4, 7, 12, 20, 30];
+  static const _casualGaps = [2, 5, 9, 15, 24, 35];
 
   static const _absent = [
-    ('Commandant, votre avion vous attend', 'Cela fait quelques jours que vous n\'avez pas joué à Chacha 243.'),
+    ('PiloPilo, ton avion t\'attend', 'Cela fait quelques jours que tu n\'as pas volé. Tes passagers sont prêts.'),
     ('Chacha 243', 'Esali mikolo ebele obeti Jeu te. Mpepo na yo ezali kozela yo.'),
-    (
-      'Votre voyage continue',
-      'Objectif : arriver à Kinshasa le 30 juin 2027. Reprenez les commandes quand vous voulez.',
-    ),
-    ('Chacha 243', 'Commandant, zonga ! Kinshasa ezali kozela yo, 30 juin 2027.'),
-    ('Un moment d\'histoire vous attend', 'Quelques minutes de vol pour redécouvrir l\'histoire du Congo.'),
+    ('Ton voyage continue', 'Objectif : arriver à Kinshasa le 30 juin 2027. Reprends les commandes quand tu veux.'),
+    ('Chacha 243', 'PiloPilo, zonga ! Kinshasa ezali kozela yo, 30 juin 2027.'),
+    ('Un moment d\'histoire t\'attend', 'Quelques minutes de vol pour redécouvrir l\'histoire du Congo.'),
   ];
 
-  /// Le rappel du jour, en lingala : il part à 18 h les jours où le jeu n'a pas été ouvert.
-  /// Ouvrir le jeu repousse tout au lendemain : un joueur qui a joué n'est jamais dérangé le même jour.
-  static const _dailyDays = [1, 2, 4, 5];
+  /// Les petits mots en lingala, pour les habitués.
   static const _daily = [
     ('Pilo, lelo opumbwi te !', 'Avion na yo ezali kozela yo na Ndjili ✈️'),
     ('Bapasaje bazali kozela', 'Bazali na aéroport, bazali kozela pilote na bango. Yaka !'),
@@ -46,33 +49,36 @@ class Reminders {
     ('Mbote pilo !', 'Histoire ya Congo ezali kozela yo 🇨🇩'),
   ];
 
-  static const _friday = [
-    ('C\'est vendredi, commandant', 'Un petit vol pour bien commencer le week-end ?'),
-    ('Mokolo ya mitano', 'Commandant, ya kobeta Chacha 243 mwa moke ?'),
-  ];
-
   static const _saturday = [
     (
       'Un petit jeu en famille ?',
-      'Faites jouer vos enfants : ils découvriront les grands moments du pays en s\'amusant.',
+      'Fais jouer tes enfants : ils découvriront les grands moments du pays en s\'amusant.',
     ),
     ('Weekend elamu', 'Tika bana na yo babeta Chacha 243, bayeba lisolo ya ekolo na biso.'),
   ];
 
   static NotificationDetails _details(int count) => NotificationDetails(
     android: AndroidNotificationDetails(
-      'rappels_jeu',
+      'rappels_doux',
       'Rappels',
-      channelDescription: 'Les invitations à reprendre le vol',
+      channelDescription: 'Une invitation discrète à reprendre le vol, sans son ni vibration',
       icon: '@mipmap/ic_launcher_monochrome',
-      importance: Importance.high,
-      priority: Priority.high,
-      enableVibration: true,
+      importance: Importance.low,
+      priority: Priority.low,
+      playSound: false,
+      enableVibration: false,
       channelShowBadge: true,
       number: count,
     ),
-    iOS: DarwinNotificationDetails(presentAlert: true, presentBadge: true, presentSound: true, badgeNumber: count),
+    iOS: DarwinNotificationDetails(presentAlert: true, presentBadge: true, presentSound: false, badgeNumber: count),
   );
+
+  /// L'heure où le joueur ouvre le jeu d'habitude (la médiane de ses dernières ouvertures), entre 9 h et 20 h.
+  static int _usualHour(List<int> hours) {
+    if (hours.length < 3) return 18;
+    final sorted = [...hours]..sort();
+    return sorted[sorted.length ~/ 2].clamp(9, 20);
+  }
 
   /// Une erreur de rappel ne doit jamais gêner le jeu.
   static Future<void> start() async {
@@ -92,33 +98,55 @@ class Reminders {
       await _askOnce();
       await _clearBadge();
       await _plugin.cancelAll();
+      // L'ancien canal sonnait : on le retire.
+      await _plugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.deleteNotificationChannel(channelId: 'rappels_jeu');
+
+      // Ce que fait le joueur : à quelle heure il ouvre le jeu, et combien de jours sur les sept derniers.
+      final p = await SharedPreferences.getInstance();
       final now = DateTime.now();
-      final plan = <(DateTime, (String, String))>[];
-      for (final (i, days) in _absentDays.indexed) {
-        final at = DateTime(now.year, now.month, now.day + days, 18, 30);
-        // Le vendredi et le samedi ont déjà leur message.
-        if (at.weekday == DateTime.friday || at.weekday == DateTime.saturday) continue;
-        plan.add((at, _absent[i]));
-      }
+      final hours = [...(p.getStringList(_hoursKey) ?? const []).map(int.parse), now.hour];
+      final today = '${now.year}-${now.month}-${now.day}';
+      final days = {...?p.getStringList(_daysKey), today}.toList();
+      await p.setStringList(_hoursKey, [for (final h in hours.skip(math.max(0, hours.length - 20))) '$h']);
+      await p.setStringList(_daysKey, days.skip(math.max(0, days.length - 14)).toList());
+      final lastWeek = days.where((d) {
+        final parts = d.split('-').map(int.parse).toList();
+        return now.difference(DateTime(parts[0], parts[1], parts[2])).inDays < 7;
+      }).length;
+      final habit = lastWeek >= 3;
+      final hour = _usualHour(hours);
+
+      // Le message le plus utile d'abord : l'année et l'aéroport où l'attend son avion.
+      final cp = await Checkpoint.load();
+      final where = cp == null
+          ? null
+          : (
+              'Ton avion t\'attend en ${cp.year.floor()}',
+              cp.airport == null
+                  ? 'Reprends le vol là où tu t\'es arrêté. Tes passagers sont à bord ✈️'
+                  : 'Reprends le vol depuis ${cp.airport}. Tes passagers sont à bord ✈️',
+            );
       final start = now.difference(DateTime(now.year)).inDays;
-      for (final days in _dailyDays) {
-        final at = DateTime(now.year, now.month, now.day + days, 18);
-        if (at.weekday == DateTime.friday || at.weekday == DateTime.saturday) continue;
-        plan.add((at, _daily[(start + days) % _daily.length]));
-      }
-      for (var week = 0; week < _weekends; week++) {
-        final fromToday = (DateTime.friday - now.weekday) % 7 + week * 7;
-        final friday = DateTime(now.year, now.month, now.day + fromToday, 18);
-        final saturday = DateTime(now.year, now.month, now.day + fromToday + 1, 10);
-        plan.add((friday, _friday[week % _friday.length]));
-        plan.add((saturday, _saturday[week % _saturday.length]));
-      }
-      // Dans l'ordre du calendrier : la pastille de l'icône compte 1, 2, 3… tant que le joueur ne revient pas.
-      plan.sort((a, b) => a.$1.compareTo(b.$1));
-      var id = 0;
-      for (final (at, text) in plan.where((p) => p.$1.isAfter(now))) {
-        await _at(id, at, text, id + 1);
-        id++;
+      var saturdays = 0;
+      final gaps = habit ? _habitGaps : _casualGaps;
+      for (final (i, gap) in gaps.indexed) {
+        var at = DateTime(now.year, now.month, now.day + gap, hour, i.isEven ? 0 : 30);
+        (String, String) text;
+        if (at.weekday == DateTime.saturday && saturdays < 1) {
+          // Un seul samedi : le jeu en famille, le matin.
+          text = _saturday[saturdays++ % _saturday.length];
+          at = DateTime(at.year, at.month, at.day, math.max(hour, 10));
+        } else if (i == 0 && where != null) {
+          text = where;
+        } else if (habit && i < 3) {
+          text = _daily[(start + gap) % _daily.length];
+        } else {
+          text = i.isOdd && where != null ? where : _absent[i % _absent.length];
+        }
+        // Dans l'ordre du calendrier : la pastille de l'icône compte 1, 2, 3… tant que le joueur ne revient pas.
+        await _at(i, at, text, i + 1);
       }
     } catch (_) {}
   }

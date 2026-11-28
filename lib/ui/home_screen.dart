@@ -114,6 +114,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         await _journey();
       case 'decoller':
         await _play();
+      case 'duel':
+        await Navigator.of(context).push(_fade(const DuelScreen()));
       default:
         await _play(from: cp != null && cp.money >= 0 ? cp : null);
     }
@@ -317,7 +319,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                   const SizedBox(width: 8),
                                   Flexible(
                                     child: Text(
-                                      'Commandant $name · ${pilotRank(missionsDone.value)}',
+                                      'PiloPilo $name · ${pilotRank(missionsDone.value)}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
@@ -452,35 +454,28 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final big = sub != null;
-    final button = Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          color: primary ? null : (accent ? const Color(0x99B8860B) : const Color(0x520A2A66)),
-          gradient: primary
-              ? const LinearGradient(colors: [Color(0xF2E5263A), Color(0xF2B3101F)])
-              : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Colors.white.withValues(alpha: 0.26), Colors.white.withValues(alpha: 0.08)],
-                ),
-          border: Border.all(
-            color: accent
-                ? ChachaColors.yellow.withValues(alpha: 0.9)
-                : Colors.white.withValues(alpha: primary ? 0.55 : 0.4),
-            width: accent ? 1.5 : 1.1,
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: big && wide ? 200 : 0),
-            child: Padding(
-              padding: tall
-                  ? EdgeInsets.symmetric(horizontal: label == null ? 14 : 18, vertical: 14)
-                  : EdgeInsets.symmetric(horizontal: label == null ? 12 : (big ? (wide ? 26 : 20) : 18), vertical: 9),
+    // Dans le menu, l'icône au-dessus du mot : quatre boutons tiennent à côté de la fiche de l'avion.
+    final stacked = tall && label != null;
+    final button = GlassButton(
+      onTap: onTap,
+      tint: primary ? const Color(0xFFCE1021) : (accent ? ChachaColors.yellow : ChachaColors.glassFill),
+      radius: stacked ? 20 : 999,
+      padding: stacked
+          ? const EdgeInsets.fromLTRB(14, 7, 14, 6)
+          : tall
+          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 14)
+          : EdgeInsets.symmetric(horizontal: label == null ? 12 : (big ? (wide ? 26 : 20) : 18), vertical: 9),
+      child: stacked
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: iconColor, size: 24),
+                const SizedBox(height: 2),
+                Text(label!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, height: 1.1)),
+              ],
+            )
+          : ConstrainedBox(
+              constraints: BoxConstraints(minWidth: big && wide ? 200 : 0),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -494,24 +489,23 @@ class _Pill extends StatelessWidget {
                       children: [
                         Text(
                           label!,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: big ? 17 : (tall ? 16 : 14.5),
-                            fontWeight: FontWeight.w800,
-                            height: 1.1,
-                          ),
+                          style: TextStyle(fontSize: big ? 17 : 14.5, fontWeight: FontWeight.w900, height: 1.1),
                         ),
                         if (sub != null)
-                          Text(sub!, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12)),
+                          Text(
+                            sub!,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                       ],
                     ),
                   ],
                 ],
               ),
             ),
-          ),
-        ),
-      ),
     );
     return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
@@ -792,6 +786,7 @@ class _NameDialog extends StatefulWidget {
 
 class _NameDialogState extends State<_NameDialog> {
   late final _field = TextEditingController(text: pilotName.value ?? '');
+  final _number = Telemetry.pilotNumber();
 
   /// Sur un autre téléphone : le code pilote rend le nom, la photo et les missions.
   Future<void> _comeBack() async {
@@ -888,7 +883,7 @@ class _NameDialogState extends State<_NameDialog> {
                     children: [
                       Text(
                         pilotName.value == null
-                            ? 'Mbote ! Comment t\'appelles-tu, commandant ?'
+                            ? 'Mbote ! Comment t\'appelles-tu, PiloPilo ?'
                             : 'Ton nom et ta photo de pilote',
                         style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
                       ),
@@ -938,6 +933,45 @@ class _NameDialogState extends State<_NameDialog> {
                           ],
                           GlassButton(onTap: _done, tint: const Color(0x55CE1021), child: const Text('Enregistrer')),
                         ],
+                      ),
+                      const SizedBox(height: 12),
+                      // Le numéro que l'on donne à un ami pour jouer en ligne avec lui.
+                      FutureBuilder<String?>(
+                        future: _number,
+                        builder: (_, snap) => Row(
+                          children: [
+                            const Icon(Icons.badge_rounded, color: ChachaColors.yellow, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(
+                                  text: 'Ton numéro de pilote : ',
+                                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
+                                  children: [
+                                    TextSpan(
+                                      text: snap.connectionState != ConnectionState.done
+                                          ? '…'
+                                          : (snap.data == null
+                                                ? 'il arrive dès que tu as du réseau'
+                                                : Telemetry.spaced(snap.data!)),
+                                      style: TextStyle(
+                                        color: snap.data == null ? Colors.white60 : ChachaColors.yellow,
+                                        fontSize: snap.data == null ? 12.5 : 16,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: snap.data == null ? 0 : 1.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Donne-le à un ami : dans « Duel », il le tape et vous jouez ensemble en ligne.',
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11.5),
                       ),
                     ],
                   ),

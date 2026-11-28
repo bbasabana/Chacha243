@@ -66,6 +66,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       ..startMedals = from?.medals ?? 0
       ..startMoney = from?.money
       ..startSeconds = from?.seconds ?? 0
+      ..startAirport = from?.airport
       ..onBuzz = Sfx.instance.buzz
       ..onStill = Sfx.instance.still
       ..resumed = from != null || q['reprise'] == '1'
@@ -194,7 +195,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     if (d == null) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => DuelScreen(rematch: d.rules, rematchOf: d.duelId, host: d.isHost),
+        builder: (_) =>
+            DuelScreen(rematch: d.rules, rematchOf: d.duelId, host: d.isHost, online: d.online ? d.code : ''),
       ),
     );
   }
@@ -271,6 +273,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             ),
             IgnorePointer(
               child: TauntBubble(key: ObjectKey(_game), game: _game),
+            ),
+            IgnorePointer(
+              child: ShoutBubble(key: ObjectKey(_game), game: _game),
             ),
             if (widget.duel case final d?)
               Positioned.fill(
@@ -2734,7 +2739,7 @@ class _EndPanelState extends State<_EndPanel> {
                           win
                               ? 'Ta mission est finie. Tu es maintenant un vrai PiloPilo ✈️'
                               : [
-                                  'Commandant ${pilotName.value ?? ''}'.trim(),
+                                  'PiloPilo ${pilotName.value ?? ''}'.trim(),
                                   if (game.failWhy.isNotEmpty) game.failWhy,
                                 ].join(' · '),
                           maxLines: 2,

@@ -776,3 +776,65 @@ class _Title extends StatelessWidget {
     );
   }
 }
+
+/// Le cri du pilote dans le nuage noir (« Mama nanga ! ») : une bulle de jeu dorée qui saute au-dessus de l'avion.
+class ShoutBubble extends StatelessWidget {
+  const ShoutBubble({super.key, required this.game});
+
+  final ChachaGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: game.shout,
+      builder: (context, text, _) {
+        if (text == null) return const SizedBox.shrink();
+        final size = MediaQuery.sizeOf(context);
+        final above = game.planeY > size.height * 0.3;
+        final left = (game.planeX - 20).clamp(12.0, math.max(12.0, size.width - 240)).toDouble();
+        final gap = game.planeLength * 0.12 + 12;
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: above ? null : game.planeY + gap,
+              bottom: above ? size.height - game.planeY + gap : null,
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey(text),
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.elasticOut,
+                builder: (_, k, child) => Transform.rotate(
+                  angle: -0.06,
+                  child: Transform.scale(scale: 0.4 + 0.6 * k, alignment: Alignment.bottomLeft, child: child),
+                ),
+                child: GamePanel(
+                  colors: GamePanel.gold,
+                  edge: GamePanel.goldEdge,
+                  radius: 16,
+                  padding: const EdgeInsets.fromLTRB(10, 6, 14, 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('😱', style: TextStyle(fontSize: 20)),
+                      const SizedBox(width: 6),
+                      Text(
+                        text,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

@@ -16,6 +16,7 @@ import 'soft_dialog.dart';
 
 const _guideKey = 'chacha243.guide';
 const _termsKey = 'chacha243.duelTerms';
+const _friendsKey = 'chacha243.friends';
 
 /// Marque le guide du pilote comme lu : le duel ne s'ouvre qu'après.
 Future<void> markGuideRead() async {
@@ -26,12 +27,15 @@ Future<void> markGuideRead() async {
 
 /// Le duel entre amis : le guide lu, les conditions acceptées, puis on crée une salle ou on rejoint celle d'un ami.
 class DuelScreen extends StatefulWidget {
-  const DuelScreen({super.key, this.rematch, this.rematchOf = '', this.host = false});
+  const DuelScreen({super.key, this.rematch, this.rematchOf = '', this.host = false, this.online = ''});
 
   /// La revanche d'un duel fini : l'organisateur rouvre une salle aux mêmes règles, les autres y entrent d'eux-mêmes.
   final DuelRules? rematch;
   final String rematchOf;
   final bool host;
+
+  /// La revanche d'un duel en ligne : le numéro de la salle de l'organisateur.
+  final String online;
 
   @override
   State<DuelScreen> createState() => _DuelScreenState();
@@ -46,6 +50,15 @@ class _DuelScreenState extends State<DuelScreen> {
   DuelNet? _net;
   final _finder = DuelFinder();
   final _stake = TextEditingController(), _addr = TextEditingController(), _code = TextEditingController();
+  final _friendNo = TextEditingController();
+
+  /// Mon numéro de pilote, et les amis avec qui j'ai déjà joué en ligne (numéro, nom).
+  String? _myNo;
+  List<(String, String)> _friends = const [];
+
+  /// La salle que l'on prépare passe par Internet, pas par le Wi-Fi.
+  bool _onlineRoom = false;
+  Timer? _retry;
   DuelMode _mode = DuelMode.course;
   int _start = 1960, _target = 2027, _count = 3;
   Timer? _tick;
@@ -57,6 +70,7 @@ class _DuelScreenState extends State<DuelScreen> {
   @override
   void initState() {
     super.initState();
+    _onlineRoom = widget.online.isNotEmpty;
     if (widget.rematch case final r?) {
       _mode = r.mode;
       _start = r.start;
@@ -73,6 +87,8 @@ class _DuelScreenState extends State<DuelScreen> {
   void dispose() {
     _gone = true;
     _tick?.cancel();
+    _retry?.cancel();
+    _friendNo.dispose();
     _finder.removeListener(_onFinder);
     _finder.dispose();
     _stake.dispose();
@@ -87,6 +103,13 @@ class _DuelScreenState extends State<DuelScreen> {
     final p = await SharedPreferences.getInstance();
     final read = p.getBool(_guideKey) ?? false;
     final terms = p.getInt(_termsKey) ?? 0;
+    _friends = [
+      for (final f in p.getStringList(_friendsKey) ?? const <String>[])
+        if (f.split('|') case [final no, final name]) (no, name),
+    ];
+    Telemetry.pilotNumber().then((no) {
+      if (mounted && no != null) setState(() => _myNo = no);
+    });
     _wifi = (await wifiAddresses()).isNotEmpty;
     if (!mounted) return;
     setState(() => _step = !read ? _Step.guide : (terms != duelTerms ? _Step.terms : _Step.menu));
@@ -100,6 +123,14 @@ class _DuelScreenState extends State<DuelScreen> {
     // La revanche : l'organisateur rouvre sa salle tout de suite, les autres la guettent.
     if (widget.rematch != null && widget.host && _net == null && !_busy) {
       _create();
+    } else if (widget.rematch != null && !widget.host && widget.online.isNotEmpty && _step == _Step.menu) {
+      // En ligne : on frappe à la porte de l'organisateur toutes les 3 secondes, pendant une minute et demie.
+      _friendNo.text = widget.online;
+      var tries = 0;
+      _retry = Timer.periodic(const Duration(seconds: 3), (t) {
+        if (_gone || _net != null || ++tries > 30) return t.cancel();
+        if (!_busy) _joinOnline(widget.online, quiet: true);
+      });
     } else if (widget.rematch != null && !widget.host && _step == _Step.menu) {
       setState(() => _step = _Step.join);
     }
@@ -162,17 +193,36 @@ class _DuelScreenState extends State<DuelScreen> {
       _error = null;
     });
     final id = await Telemetry.playerId();
-    final net = await DuelNet.host(
-      myId: id,
-      myName: pilotName.value ?? 'Pilote',
-      rules: DuelRules(mode: _mode, start: _start, target: _target, stake: _stake.text.trim()),
-      rematchOf: widget.host ? widget.rematchOf : '',
-    );
+    final rules = DuelRules(mode: _mode, start: _start, target: _target, stake: _stake.text.trim());
+    final rematchOf = widget.host ? widget.rematchOf : '';
+    DuelNet? net;
+    if (_onlineRoom) {
+      final no = _myNo ?? await Telemetry.pilotNumber();
+      if (no == null) {
+        if (!mounted) return;
+        return setState(() {
+          _busy = false;
+          _error = 'Pas de réseau : ton numéro de pilote n\'est pas encore arrivé. Réessaie avec Internet.';
+        });
+      }
+      _myNo = no;
+      net = await DuelNet.hostOnline(
+        myId: id,
+        myName: pilotName.value ?? 'Pilote',
+        rules: rules,
+        number: no,
+        rematchOf: rematchOf,
+      );
+    } else {
+      net = await DuelNet.host(myId: id, myName: pilotName.value ?? 'Pilote', rules: rules, rematchOf: rematchOf);
+    }
     if (!mounted) return net?.close();
     if (net == null) {
       return setState(() {
         _busy = false;
-        _error = 'Impossible d\'ouvrir la salle : vérifie le Wi-Fi.';
+        _error = _onlineRoom
+            ? 'Impossible d\'ouvrir la salle en ligne : vérifie Internet.'
+            : 'Impossible d\'ouvrir la salle : vérifie le Wi-Fi.';
       });
     }
     _enter(net, host: true);
@@ -221,6 +271,17 @@ class _DuelScreenState extends State<DuelScreen> {
         setState(() => _count--);
       });
       Music.instance.stop();
+      return;
+    }
+    // Le serveur refuse ma salle en ligne.
+    if (net.isHost && net.online && !net.started && net.refusal != null) {
+      net.removeListener(_onNet);
+      net.close();
+      setState(() {
+        _net = null;
+        _error = net.refusal;
+        _step = _Step.menu;
+      });
       return;
     }
     // L'organisateur est parti avant le départ.
@@ -295,6 +356,43 @@ class _DuelScreenState extends State<DuelScreen> {
       });
     }
     _enter(net, host: false);
+  }
+
+  /// J'entre dans la salle en ligne d'un ami, avec son numéro de pilote.
+  Future<void> _joinOnline(String number, {bool quiet = false}) async {
+    final no = number.replaceAll(RegExp(r'\D'), '');
+    if (no.length != 6) {
+      return setState(() => _error = 'Le numéro de pilote a 6 chiffres. Ton ami le voit en touchant son nom.');
+    }
+    if (no == _myNo) return setState(() => _error = 'C\'est ton propre numéro : tape celui de ton ami.');
+    setState(() {
+      _busy = true;
+      if (!quiet) _error = null;
+    });
+    final id = await Telemetry.playerId();
+    final net = await DuelNet.joinOnline(myId: id, myName: pilotName.value ?? 'Pilote', number: no);
+    if (!mounted) return net?.close();
+    if (net == null) {
+      return setState(() {
+        _busy = false;
+        if (!quiet) _error = DuelNet.lastRefusal ?? 'Impossible d\'entrer : vérifie Internet.';
+      });
+    }
+    _retry?.cancel();
+    // L'ami est gardé : la prochaine fois, un toucher sur son nom suffit.
+    final host = net.players.where((p) => p.id != id).firstOrNull?.name ?? 'Pilote';
+    _friends = [(no, host), ..._friends.where((f) => f.$1 != no)].take(8).toList();
+    try {
+      (await SharedPreferences.getInstance()).setStringList(_friendsKey, [for (final f in _friends) '${f.$1}|${f.$2}']);
+    } catch (_) {}
+    _enter(net, host: false);
+  }
+
+  Future<void> _forget((String, String) f) async {
+    setState(() => _friends = _friends.where((x) => x.$1 != f.$1).toList());
+    try {
+      (await SharedPreferences.getInstance()).setStringList(_friendsKey, [for (final f in _friends) '${f.$1}|${f.$2}']);
+    } catch (_) {}
   }
 
   void _manual() {
@@ -439,7 +537,7 @@ class _DuelScreenState extends State<DuelScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _text('Les règles du duel', size: 18, weight: FontWeight.w900),
-        _text('• Il faut être sur le même Wi-Fi que ton ami. Entre deux et quatre pilotes.'),
+        _text('• Sur le même Wi-Fi, ou en ligne avec le numéro de pilote de ton ami. Entre deux et quatre pilotes.'),
         _text('• On peut refuser une invitation. Rien ne t\'oblige à jouer.'),
         _text('• Tout le monde part du même point, avec les mêmes vies, le même carburant et le même argent.'),
         _text(
@@ -483,14 +581,18 @@ class _DuelScreenState extends State<DuelScreen> {
   Widget _menu() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      _internet(),
+      const SizedBox(height: 14),
+      _text('Sur le même Wi-Fi', size: 13, color: Colors.white70, weight: FontWeight.w800),
       if (!_wifi)
         Glass(
           tint: const Color(0x55400008),
           padding: const EdgeInsets.all(12),
-          child: _text('Pas de Wi-Fi détecté. Connecte-toi au même Wi-Fi que ton ami pour jouer ensemble.'),
+          child: _text('Pas de Wi-Fi détecté. Joue en ligne avec le numéro de ton ami, juste au-dessus.'),
         ),
       _bigButton(Icons.add_circle_outline_rounded, 'Créer un duel', 'Tu choisis le défi, tes amis te rejoignent', () {
         setState(() {
+          _onlineRoom = false;
           _step = _Step.create;
           _error = null;
         });
@@ -506,6 +608,80 @@ class _DuelScreenState extends State<DuelScreen> {
       _online_(),
       _errorLine(),
     ],
+  );
+
+  /// Jouer partout, par Internet : mon numéro, le numéro d'un ami, et les amis déjà rencontrés.
+  Widget _internet() => Glass(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.public_rounded, color: ChachaColors.yellow, size: 26),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'En ligne, partout',
+                style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+              ),
+            ),
+            Text(
+              _myNo == null ? 'Ton numéro arrive…' : 'Ton numéro : ${Telemetry.spaced(_myNo!)}',
+              style: const TextStyle(color: ChachaColors.yellow, fontSize: 15, fontWeight: FontWeight.w900),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        _text('Ton ami tape ton numéro, ou tu tapes le sien. Pas besoin du même Wi-Fi : Internet suffit.', size: 12.5),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _friendNo,
+                keyboardType: TextInputType.number,
+                maxLength: 7,
+                style: const TextStyle(color: Colors.white, fontSize: 17, letterSpacing: 1.5),
+                decoration: softField('Numéro de ton ami').copyWith(counterText: ''),
+                onSubmitted: (v) => _busy ? null : _joinOnline(v),
+                onTapOutside: (_) => FocusScope.of(context).unfocus(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SoftButton(_busy ? 'Connexion…' : 'Rejoindre', onTap: _busy ? null : () => _joinOnline(_friendNo.text)),
+          ],
+        ),
+        if (_friends.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _text('Tes amis : touche un nom pour entrer dans sa salle', size: 12, color: Colors.white70),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final f in _friends)
+                GestureDetector(
+                  onLongPress: () => _forget(f),
+                  child: GlassButton(
+                    onTap: _busy ? null : () => _joinOnline(f.$1),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    radius: 999,
+                    child: Text('${f.$2} · ${Telemetry.spaced(f.$1)}', style: const TextStyle(fontSize: 13)),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 10),
+        SoftButton(
+          'Ouvrir ma salle en ligne',
+          onTap: () => setState(() {
+            _onlineRoom = true;
+            _step = _Step.create;
+            _error = null;
+          }),
+        ),
+      ],
+    ),
   );
 
   /// Qui a ouvert le duel sur ce Wi-Fi en ce moment, et sa salle s'il en a une.
@@ -627,7 +803,10 @@ class _DuelScreenState extends State<DuelScreen> {
             ),
             _text('L\'enjeu reste entre vous : le jeu ne le gère pas.', size: 12, color: Colors.white60),
           ],
-          SoftButton(_busy ? 'Ouverture…' : 'Ouvrir la salle', onTap: _busy ? null : _create),
+          SoftButton(
+            _busy ? 'Ouverture…' : (_onlineRoom ? 'Ouvrir la salle en ligne' : 'Ouvrir la salle'),
+            onTap: _busy ? null : _create,
+          ),
           _errorLine(),
         ],
       ),
@@ -757,7 +936,14 @@ class _DuelScreenState extends State<DuelScreen> {
           _text(_rulesText(net.rules), size: 13.5),
           if (net.rules.stake.isNotEmpty && !appStoreRules)
             _text('Enjeu écrit : « ${net.rules.stake} »', size: 13.5, color: ChachaColors.yellow),
-          if (net.isHost)
+          if (net.isHost && net.online)
+            _text(
+              'Ton numéro : ${Telemetry.spaced(net.code)}. Ton ami le tape dans « Duel », partie En ligne.',
+              size: 14,
+              color: ChachaColors.yellow,
+              weight: FontWeight.w800,
+            )
+          else if (net.isHost)
             FutureBuilder(
               future: wifiAddresses(),
               builder: (_, snap) {
@@ -792,7 +978,7 @@ class _DuelScreenState extends State<DuelScreen> {
                 ],
               ),
             ),
-          if (net.isHost) _invites(net),
+          if (net.isHost && !net.online) _invites(net),
           const SizedBox(height: 10),
           if (net.isHost)
             SoftButton(

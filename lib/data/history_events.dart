@@ -874,12 +874,35 @@ const historyEvents = <HistoryEvent>[
     'L\'ONU crée la MONUC pour accompagner la paix au Congo.',
   ),
   HistoryEvent(
+    2000.13,
+    EventKind.life,
+    '19 février 2000',
+    'Paris',
+    'Koffi Olomidé remplit Bercy',
+    'Koffi Olomidé est le premier artiste africain à remplir le Palais omnisports de Paris-Bercy. '
+        'Malgré la guerre au pays, la rumba congolaise fait vibrer Paris.',
+    medal: 'Bercy · Koffi',
+  ),
+  HistoryEvent(
     2000.45,
     EventKind.memory,
     'juin 2000',
     'Kisangani',
     'Guerre des Six Jours',
     'Kisangani est le théâtre de combats meurtriers.',
+  ),
+  HistoryEvent(
+    2000.71,
+    EventKind.glory,
+    '16 septembre 2000',
+    'Paris',
+    'Werrason remplit Bercy',
+    'Quelques mois après Koffi Olomidé, Werrason et Wenge Musica Maison Mère remplissent à leur tour Bercy. '
+        'Le « Roi de la forêt » entre en scène sur un cheval blanc. L\'album « Bercy 2000 : le Live du Millénaire » '
+        'garde la trace de cette nuit.',
+    photo: 'werrason2000',
+    medal: 'Bercy 2000',
+    brief: 'Le « Roi de la forêt » arrive sur un cheval blanc devant une salle comble.',
   ),
   HistoryEvent(
     2001.04,
@@ -1163,6 +1186,18 @@ const historyEvents = <HistoryEvent>[
     'Né en avril 2012 d\'anciens rebelles du CNDP entrés dans l\'armée, le M23 tient son nom de l\'accord du 23 mars 2009, dont il réclame l\'application. Des experts de l\'ONU le disent soutenu par le Rwanda, qui le nie. Il prend Goma, puis est défait fin 2013.',
     photo: 'est',
     war: true,
+  ),
+  HistoryEvent(
+    2013.59,
+    EventKind.memory,
+    '2 août 2013',
+    'Kinshasa',
+    'Alain Moloto',
+    'Le chantre de « Naza ya Yesu », fondateur du groupe GAEL (Groupe Adorons l\'Éternel), s\'éteint à Kinshasa '
+        'à 52 ans. Né à Kisangani, il avait porté le gospel congolais jusqu\'aux Kora Awards.',
+    photo: 'moloto',
+    tribute: true,
+    lifespan: '1961 – 2013',
   ),
   HistoryEvent(
     2013.9,
@@ -1577,6 +1612,19 @@ const historyEvents = <HistoryEvent>[
     brief: 'La fille de Patrice Lumumba, candidate de la RDC pour diriger la Francophonie. Vote en novembre 2026.',
   ),
   HistoryEvent(
+    2026.27,
+    EventKind.glory,
+    '9 avril 2026',
+    'Londres, Kinshasa',
+    'Le premier Eurobond',
+    'Pour la première fois, la RDC emprunte sur les marchés financiers internationaux : 1,25 milliard de dollars '
+        'en euro-obligations. Les investisseurs proposent plus de 5 milliards, quatre fois plus que demandé. '
+        'L\'argent doit financer les routes et les grands travaux.',
+    photo: 'eurobond2026',
+    medal: 'Eurobond · 2026',
+    brief: 'La RDC lève 1,25 milliard de dollars ; les investisseurs en proposaient plus de 5 milliards.',
+  ),
+  HistoryEvent(
     2026.33,
     EventKind.glory,
     '2 et 3 mai 2026',
@@ -1628,5 +1676,18 @@ const historyEvents = <HistoryEvent>[
         'un mouvement politico-militaire qui rassemble l\'AFC/M23. Kinshasa l\'accuse de déstabiliser le pays ; '
         'lui conteste sa condamnation à mort par contumace.',
     photo: 'frn',
+  ),
+  HistoryEvent(
+    2026.87,
+    EventKind.glory,
+    '14 novembre 2026',
+    'Paris',
+    'JB Mpiana à l\'Accor Arena',
+    'JB Mpiana, le « Souverain », ancien de Wenge Musica, retrouve la grande salle de Bercy, l\'Accor Arena, '
+        'devant la diaspora venue de toute l\'Europe. Vingt-six ans après les nuits de Bercy 2000, '
+        'la rumba congolaise y est toujours chez elle.',
+    photo: 'mpiana2026',
+    medal: 'Accor Arena · 2026',
+    brief: 'Le « Souverain » de la rumba sur la grande scène de Bercy.',
   ),
 ];

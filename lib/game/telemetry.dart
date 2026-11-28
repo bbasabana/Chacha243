@@ -461,6 +461,35 @@ class Telemetry {
   /// The phone's id, for the donation link: the dashboard shows which pilot gave.
   static Future<String> playerId() => _playerId();
 
+  static const _pilotNo = 'chacha243.pilot_no';
+
+  /// Le numéro public du pilote (6 chiffres) : un ami le tape pour jouer en ligne avec lui.
+  /// Tiré une fois par le serveur, puis gardé sur le téléphone. Null sans connexion la première fois.
+  static Future<String?> pilotNumber() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final kept = p.getInt(_pilotNo);
+      if (kept != null) return '$kept';
+      final r = await http
+          .post(
+            Uri.parse('$_url/number'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({'id': await _playerId()}),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (r.statusCode != 200) return null;
+      final no = (jsonDecode(r.body) as Map)['no'];
+      if (no is! int) return null;
+      await p.setInt(_pilotNo, no);
+      return '$no';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Un numéro écrit en deux groupes, plus facile à lire et à dicter : 482 913.
+  static String spaced(String no) => no.length == 6 ? '${no.substring(0, 3)} ${no.substring(3)}' : no;
+
   /// The pilot rates the game: 1 to 5 stars and a short message. True once the server kept it.
   static Future<bool> sendRating(int stars, String comment) async {
     try {
@@ -592,7 +621,10 @@ class Telemetry {
       if (r.statusCode != 200) return false;
       final b = jsonDecode(r.body) as Map<String, dynamic>;
       final id = b['id'] as String;
-      await (await SharedPreferences.getInstance()).setString(_keptId, id);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keptId, id);
+      // Un autre pilote : son numéro public sera redemandé.
+      await prefs.remove(_pilotNo);
       _id = id;
       await savePilotName((b['name'] as String?)?.trim() ?? 'Pilote');
       final m = b['missions'];

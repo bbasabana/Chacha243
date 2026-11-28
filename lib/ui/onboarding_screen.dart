@@ -8,9 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/aircraft_types.dart';
 import '../data/eras.dart';
-import '../painting/aircraft_painter.dart';
 import '../game/reminders.dart';
+import '../painting/aircraft_painter.dart';
 import '../theme/chacha_colors.dart';
+import 'glass.dart';
 import 'home_screen.dart';
 
 /// Une explication au lancement : « Continuer » la retire pour de bon, « Passer » la laisse revenir.
@@ -31,45 +32,35 @@ class Onboarding {
   }
 }
 
-const _message =
-    'Yo nde PILOTE! MEMA BISO NA Le\u00A030\u00A0JUIN\u00A01960  Ti\u00A030\u00A0JUIN\u00A02027\n'
-    'Évitez les avions de guerre : ce sont les moments difficiles du pays.';
+/// Le film d'ouverture, en cinq plans :
+/// l'aube sur Kinshasa le 30 juin 1960, le décollage de N'djili, le voyage (les années défilent, les avions
+/// changent, les médaillons d'histoire viennent à l'avion), l'esquive des avions de guerre, puis l'arrivée
+/// le 30 juin 2027 : « Pilo Pilo teleka ».
+const _dawn = 0.0, _takeoff = 3.2, _journey = 6.4, _war = 10.4, _arrival = 12.8, _end = 15.6;
 
-const _perLetter = 0.035, _afterText = 1.8, _replayAfter = 7.0;
+/// Sans un geste, le film reprend après quelques secondes sur le dernier plan.
+const _replayAfter = 8.0;
 
-/// La démonstration joue un peu au ralenti, le temps de lire et de voir.
-const _demoPace = 0.72;
 const _ink = Color(0xFF0B1B3A);
 
-/// « Passer » en bleu nuit plein, lettres blanches et bord jaune : il se voit sur le ciel clair comme sur la ville.
-final _skipStyle = FilledButton.styleFrom(
-  backgroundColor: _ink,
-  foregroundColor: Colors.white,
-  disabledBackgroundColor: _ink,
-  disabledForegroundColor: Colors.white,
-  elevation: 6,
-  shadowColor: Colors.black,
-  side: const BorderSide(color: ChachaColors.yellow, width: 2),
-  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-);
-
-/// Le début de la démonstration, en secondes.
-final double _demo = _message.length * _perLetter + _afterText;
-
-/// Dans la démonstration : l'avion du Zaïre paraît à [_zaire], touché à [_hit], écrasé à [_impact] ;
-/// Laurent-Désiré Kabila s'affiche à [_kabila], l'avion du Congo arrive à [_reborn].
-const _zaire = 3.8, _hit = 5.6, _fall = 1.5, _impact = _hit + _fall;
-const _kabila = _impact + 0.5, _reborn = _kabila + 3.2, _end = _reborn + 1.0;
-
-double _ease(double x) {
-  final v = x.clamp(0.0, 1.0);
-  return 1 - math.pow(1 - v, 3).toDouble();
-}
-
+double _clamp01(double x) => x.clamp(0.0, 1.0);
+double _ease(double x) => 1 - math.pow(1 - _clamp01(x), 3).toDouble();
 double _smooth(double x) {
-  final v = x.clamp(0.0, 1.0);
+  final v = _clamp01(x);
   return v * v * (3 - 2 * v);
 }
+
+double _inOut(double x) {
+  final v = _clamp01(x);
+  return v < 0.5 ? 4 * v * v * v : 1 - math.pow(-2 * v + 2, 3) / 2;
+}
+
+/// Apparition puis disparition entre [from] et [to], avec [fade] secondes de fondu.
+double _window(double s, double from, double to, [double fade = 0.45]) =>
+    math.min(_smooth((s - from) / fade), 1 - _smooth((s - to + fade) / fade));
+
+/// L'année affichée pendant le voyage, de 1960 à 2027.
+double _yearAt(double s) => 1960 + 67 * _inOut((s - _journey) / (_war - _journey + 1.4));
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -81,30 +72,50 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerProviderStateMixin {
   late final _clock = AnimationController(vsync: this, duration: const Duration(seconds: 60))..forward();
   ui.Image? _skyline;
+  final _photos = <ui.Image>[];
   bool _shook = false, _leaving = false;
 
-  double get _t => _clock.value * 60;
+  static const _medals = [
+    'assets/photos/patrice-lumumba.jpg',
+    'assets/photos/lovanium-1969.jpg',
+    'assets/photos/mazembe-inter-2010.jpg',
+    'assets/photos/jeux-francophonie-2023.jpg',
+  ];
+
+  double get _s => _clock.value * 60;
 
   @override
   void initState() {
     super.initState();
     _clock.addListener(_watch);
-    _loadSkyline();
+    _load();
   }
 
-  Future<void> _loadSkyline() async {
-    final data = await rootBundle.load('assets/scenery/kinshasa-skyline.png');
-    final frame = await (await ui.instantiateImageCodec(data.buffer.asUint8List())).getNextFrame();
-    if (mounted) setState(() => _skyline = frame.image);
+  Future<ui.Image> _image(String path, {int? width}) async {
+    final data = await rootBundle.load(path);
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: width);
+    return (await codec.getNextFrame()).image;
+  }
+
+  Future<void> _load() async {
+    try {
+      final sky = await _image('assets/scenery/kinshasa-skyline.png');
+      final photos = [for (final p in _medals) await _image(p, width: 220)];
+      if (!mounted) return;
+      setState(() {
+        _skyline = sky;
+        _photos.addAll(photos);
+      });
+    } catch (_) {}
   }
 
   void _watch() {
-    final s = (_t - _demo) * _demoPace;
-    if (!_shook && s >= _hit) {
+    final s = _s;
+    // Le frôlement d'un avion de guerre se sent dans la main.
+    if (!_shook && s >= _war + 1.1) {
       _shook = true;
-      HapticFeedback.heavyImpact();
+      HapticFeedback.mediumImpact();
     }
-    // Personne n'a touché l'écran : le scénario reprend.
     if (!_leaving && s >= _end + _replayAfter) {
       _shook = false;
       _clock.forward(from: 0);
@@ -123,7 +134,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
     if (!kIsWeb) Reminders.askIfDue();
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 500),
+        transitionDuration: const Duration(milliseconds: 600),
         pageBuilder: (_, a, _) => FadeTransition(opacity: a, child: const HomeScreen()),
       ),
     );
@@ -137,88 +148,106 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFEEF6FF),
+      backgroundColor: _ink,
       body: AnimatedBuilder(
         animation: _clock,
         builder: (_, _) {
-          final t = _t, s = (t - _demo) * _demoPace;
-          final letters = (t / _perLetter).floor().clamp(0, _message.length);
-          final textFade = 1 - _smooth(s / 0.5);
-          final done = _smooth((s - _end) / 0.6);
+          final s = _s;
+          final done = _smooth((s - _arrival - 1.2) / 0.6);
           return Stack(
             fit: StackFit.expand,
             children: [
-              CustomPaint(painter: _SkyPainter(t, s, _skyline)),
-              if (textFade > 0)
-                Opacity(
-                  opacity: textFade,
-                  child: Align(
-                    alignment: const Alignment(0, -0.28),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 640),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: _Typed(letters, t)),
-                    ),
-                  ),
-                ),
-              _Moment('30 juin 1960 · Sécession du Katanga', 'Il passe : on l\'évite', s, 0.6, 3.5),
-              _Moment('1996 · Le Zaïre attaqué par l\'AFDL', 'Touché, c\'est le crash', s, _zaire, _impact),
-              _KabilaCard(s),
+              CustomPaint(painter: _FilmPainter(s, _skyline, _photos)),
+              // Plan 1 : la date, puis la mission en lingala
+              _Title(
+                s: s,
+                from: _dawn + 0.3,
+                to: _takeoff + 0.4,
+                over: '30 JUIN 1960',
+                title: 'Yo nde PILOTE !',
+                under: 'Mema biso na 30 juin 1960 ti 30 juin 2027',
+              ),
+              // Plan 2 : le décollage
+              _Chip(s: s, from: _takeoff + 0.5, to: _journey + 0.2, text: 'N\'djili · Léopoldville · décollage'),
+              // Plan 3 : les années qui défilent
+              _YearCounter(s: s),
+              _Chip(s: s, from: _journey + 0.6, to: _war, text: 'Attrape les médaillons d\'histoire', icon: '🏅'),
+              // Plan 4 : la guerre
+              _Chip(
+                s: s,
+                from: _war + 0.2,
+                to: _arrival,
+                text: 'Évite les avions de guerre',
+                icon: '⚠️',
+                colors: GamePanel.war,
+                edge: GamePanel.warEdge,
+              ),
+              // Plan 5 : l'arrivée
+              _Title(
+                s: s,
+                from: _arrival + 0.2,
+                to: 1e9,
+                over: '30 JUIN 2027 · KINSHASA',
+                title: 'PILO PILO TELEKA',
+                under: 'Deviens un vrai PiloPilo',
+                top: true,
+              ),
               if (done > 0)
-                Opacity(
-                  opacity: done,
-                  child: Align(
-                    alignment: const Alignment(-0.55, 0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'PILO PILO TELEKA',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900),
-                        ),
-                        const SizedBox(height: 18),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 22,
+                  child: SafeArea(
+                    child: Opacity(
+                      opacity: done,
+                      child: Transform.translate(
+                        offset: Offset(0, 24 * (1 - done)),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            FilledButton(
-                              onPressed: done > 0.5 ? _leave : null,
-                              style: _skipStyle,
-                              child: const Text('Passer', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                            GlassButton(
+                              onTap: done > 0.5 ? _leave : null,
+                              radius: 999,
+                              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                              child: const Text('Passer'),
                             ),
-                            const SizedBox(width: 12),
-                            FilledButton(
-                              onPressed: done > 0.5 ? _continue : null,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: ChachaColors.yellow,
-                                foregroundColor: _ink,
-                                disabledBackgroundColor: ChachaColors.yellow,
-                                disabledForegroundColor: _ink,
-                                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                              ),
-                              child: const Text(
-                                'Continuer',
-                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                            const SizedBox(width: 14),
+                            GlassButton(
+                              onTap: done > 0.5 ? _continue : null,
+                              tint: const Color(0xFFCE1021),
+                              radius: 999,
+                              padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 12),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text('Continuer'),
+                                  SizedBox(width: 6),
+                                  Icon(Icons.flight_takeoff_rounded, color: Colors.white, size: 22),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              if (done <= 0)
+                )
+              else
                 Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 18,
+                  right: 18,
+                  bottom: 16,
                   child: SafeArea(
-                    child: Center(
-                      child: FilledButton.icon(
-                        onPressed: _leave,
-                        style: _skipStyle,
-                        icon: const Icon(Icons.skip_next_rounded, size: 24),
-                        iconAlignment: IconAlignment.end,
-                        label: const Text('Passer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                    child: GlassButton(
+                      onTap: _leave,
+                      radius: 999,
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Passer', style: TextStyle(fontSize: 15)),
+                          SizedBox(width: 4),
+                          Icon(Icons.skip_next_rounded, color: Colors.white, size: 22),
+                        ],
                       ),
                     ),
                   ),
@@ -231,74 +260,86 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
   }
 }
 
-/// Le texte se tape : la partie pas encore écrite garde sa place, pour que les lignes ne sautent pas.
-class _Typed extends StatelessWidget {
-  const _Typed(this.letters, this.t);
+/// Un titre de plan : la date en petites capitales, le titre qui arrive en grandissant, une ligne dessous.
+class _Title extends StatelessWidget {
+  const _Title({
+    required this.s,
+    required this.from,
+    required this.to,
+    required this.over,
+    required this.title,
+    required this.under,
+    this.top = false,
+  });
 
-  final int letters;
-  final double t;
-
-  @override
-  Widget build(BuildContext context) {
-    const style = TextStyle(
-      color: Colors.white,
-      fontSize: 23,
-      height: 1.35,
-      fontWeight: FontWeight.w800,
-      shadows: [Shadow(color: Color(0x55000F3A), blurRadius: 10, offset: Offset(0, 2))],
-    );
-    final typing = letters < _message.length;
-    return RichText(
-      textAlign: TextAlign.center,
-      text: TextSpan(
-        style: style,
-        children: [
-          TextSpan(text: _message.substring(0, letters)),
-          TextSpan(
-            text: '|',
-            style: TextStyle(color: (typing || (t * 2).floor().isEven) ? ChachaColors.yellow : Colors.transparent),
-          ),
-          TextSpan(
-            text: _message.substring(letters),
-            style: const TextStyle(color: Colors.transparent, shadows: []),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Le moment d'histoire joué par la démonstration.
-class _Moment extends StatelessWidget {
-  const _Moment(this.title, this.hint, this.s, this.from, this.to);
-
-  final String title, hint;
   final double s, from, to;
+  final String over, title, under;
+  final bool top;
 
   @override
   Widget build(BuildContext context) {
-    final o = math.min(_smooth((s - from) / 0.4), 1 - _smooth((s - to) / 0.4));
+    final o = _window(s, from, to);
     if (o <= 0) return const SizedBox.shrink();
-    return Positioned(
-      top: 22,
-      left: 0,
-      right: 0,
+    final k = _ease((s - from) / 0.7);
+    final k2 = _ease((s - from - 0.35) / 0.7);
+    final k3 = _ease((s - from - 0.7) / 0.7);
+    return Align(
+      alignment: Alignment(0, top ? -0.55 : -0.42),
       child: Opacity(
         opacity: o,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
-              decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(30)),
+            Opacity(
+              opacity: k,
               child: Text(
-                title,
-                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                over,
+                style: TextStyle(
+                  color: ChachaColors.yellow,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 2 + 6 * (1 - k),
+                  shadows: const [Shadow(color: Color(0x88000F3A), blurRadius: 8)],
+                ),
               ),
             ),
-            const SizedBox(height: 7),
-            Text(
-              hint,
-              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+            const SizedBox(height: 6),
+            Transform.scale(
+              scale: 0.7 + 0.3 * k2,
+              child: Opacity(
+                opacity: k2,
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 40,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    shadows: [
+                      Shadow(color: Color(0xFF0B2A7E), offset: Offset(0, 4)),
+                      Shadow(color: Color(0x88000F3A), blurRadius: 16, offset: Offset(0, 6)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Transform.translate(
+              offset: Offset(0, 12 * (1 - k3)),
+              child: Opacity(
+                opacity: k3,
+                child: Text(
+                  under,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    shadows: [Shadow(color: Color(0x88000F3A), blurRadius: 8, offset: Offset(0, 2))],
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -307,59 +348,49 @@ class _Moment extends StatelessWidget {
   }
 }
 
-/// Après le crash : Laurent-Désiré Kabila, et le pays reprend son nom.
-class _KabilaCard extends StatelessWidget {
-  const _KabilaCard(this.s);
+/// Une étiquette de jeu qui glisse du haut : ce qu'il faut faire dans ce plan.
+class _Chip extends StatelessWidget {
+  const _Chip({
+    required this.s,
+    required this.from,
+    required this.to,
+    required this.text,
+    this.icon,
+    this.colors = GamePanel.blue,
+    this.edge = GamePanel.blueEdge,
+  });
 
-  final double s;
+  final double s, from, to;
+  final String text;
+  final String? icon;
+  final List<Color> colors;
+  final Color edge;
 
   @override
   Widget build(BuildContext context) {
-    final k = _smooth((s - _kabila) / 0.5), out = _smooth((s - _reborn) / 0.4);
-    if (k <= 0 || out >= 1) return const SizedBox.shrink();
-    return Opacity(
-      opacity: k * (1 - out),
-      child: Center(
-        child: Transform.scale(
-          scale: 0.9 + 0.1 * _ease((s - _kabila) / 0.5),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 132,
-                height: 132,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: ChachaColors.yellow, width: 4),
-                  image: const DecorationImage(
-                    image: AssetImage('assets/photos/laurent-desire-kabila.jpg'),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                  ),
+    final o = _window(s, from, to, 0.35);
+    if (o <= 0) return const SizedBox.shrink();
+    final k = Curves.easeOutBack.transform(_clamp01((s - from) / 0.5));
+    return Positioned(
+      top: 18,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        child: Center(
+          child: Opacity(
+            opacity: o,
+            child: Transform.translate(
+              offset: Offset(0, -30 * (1 - k)),
+              child: GamePanel(
+                colors: colors,
+                edge: edge,
+                padding: const EdgeInsets.fromLTRB(16, 8, 18, 9),
+                child: Text(
+                  icon == null ? text : '$icon  $text',
+                  style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
                 ),
               ),
-              const SizedBox(width: 22),
-              const Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '17 mai 1997',
-                    style: TextStyle(color: _ink, fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
-                  SizedBox(height: 3),
-                  Text(
-                    'Laurent-Désiré Kabila',
-                    style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900),
-                  ),
-                  SizedBox(height: 3),
-                  Text(
-                    'Le Zaïre redevient le Congo',
-                    style: TextStyle(color: _ink, fontSize: 18, fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -367,255 +398,410 @@ class _KabilaCard extends StatelessWidget {
   }
 }
 
-/// Le ciel du site : dégradé bleu vers le blanc, nuages, ville de Kinshasa en bas, et la démonstration.
-class _SkyPainter extends CustomPainter {
-  _SkyPainter(this.t, this.s, this.skyline);
+/// Le compteur des années, gros et doré, qui file de 1960 à 2027 pendant le voyage.
+class _YearCounter extends StatelessWidget {
+  const _YearCounter({required this.s});
 
-  /// [t] depuis l'ouverture, [s] depuis le début de la démonstration (négatif avant).
-  final double t, s;
+  final double s;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = _window(s, _journey + 0.2, _arrival + 0.1, 0.4);
+    if (o <= 0) return const SizedBox.shrink();
+    final year = _yearAt(s).floor().clamp(1960, 2027);
+    final pulse = 1 + 0.06 * math.max(0.0, math.sin((s - _journey) * 9));
+    return Align(
+      alignment: const Alignment(0, -0.5),
+      child: Opacity(
+        opacity: o,
+        child: Transform.scale(
+          scale: pulse,
+          child: Text(
+            '$year',
+            style: const TextStyle(
+              color: ChachaColors.yellow,
+              fontSize: 64,
+              height: 1,
+              fontWeight: FontWeight.w900,
+              fontFeatures: [FontFeature.tabularFigures()],
+              shadows: [
+                Shadow(color: Color(0xFF8A4E00), offset: Offset(0, 5)),
+                Shadow(color: Color(0x88000F3A), blurRadius: 18, offset: Offset(0, 8)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tout ce qui bouge : le ciel qui change d'heure et d'époque, la ville, la piste, l'avion, les médaillons,
+/// les avions de guerre.
+class _FilmPainter extends CustomPainter {
+  _FilmPainter(this.s, this.skyline, this.photos);
+
+  final double s;
   final ui.Image? skyline;
+  final List<ui.Image> photos;
 
-  static final _type = aircraftById('b737');
-  static final _liveries = [airlineAt(1960).livery, airlineAt(1990).livery, airlineAt(1998).livery];
+  /// Les avions du voyage, avec l'année où chacun prend la suite.
+  static final _fleet = [
+    (1960.0, aircraftById('dc6')),
+    (1966.0, aircraftById('b707')),
+    (1974.0, aircraftById('b747')),
+    (1999.0, aircraftById('b767')),
+    (2015.8, aircraftById('a320')),
+    (2026.0, aircraftById('b787')),
+  ];
 
-  Offset _planeAt(double when, Size z) {
-    final dodge = _smooth((when - 1.5) / 0.6) - _smooth((when - 2.9) / 0.6);
-    var x = -0.3 + 0.7 * _ease(when / 1.4);
-    var y = 0.47 - 0.25 * dodge + math.sin(when * 2) * 0.008;
-    if (when > _hit) {
-      final u = when - _hit;
-      x += 0.07 * u;
-      y += 0.22 * u * u;
-    }
-    return Offset(x * z.width, y * z.height);
-  }
+  static const _dawnSky = [Color(0xFF0E2A5C), Color(0xFF3B6FB6), Color(0xFFF3A86B), Color(0xFFFFD9A0)];
+  static const _daySky = [Color(0xFF1D7BF5), Color(0xFF4B9FFF), Color(0xFFA9D3FF), Color(0xFFEEF6FF)];
+  static const _warSky = [Color(0xFF3A1020), Color(0xFF7A2030), Color(0xFFC0503A), Color(0xFFE8A080)];
+  static const _goldSky = [Color(0xFF1B3B8C), Color(0xFF5A6FD0), Color(0xFFF6A35B), Color(0xFFFFE0A3)];
 
-  Offset _jetAt(double from, double by, double y, Size z) {
-    final p = (s - from) / by;
-    return Offset((1.25 - 1.6 * p) * z.width, y * z.height);
-  }
+  List<Color> _mix(List<Color> a, List<Color> b, double k) => [
+    for (var i = 0; i < a.length; i++) Color.lerp(a[i], b[i], k)!,
+  ];
+
+  /// Jusqu'où la caméra est montée : 0 sur la piste, 1 en plein ciel.
+  double get _climb => _smooth((s - _takeoff - 1.2) / 1.8) * (1 - _smooth((s - _arrival - 0.3) / 2.2) * 0.85);
+
+  /// La vitesse du décor (nuages, traits de vitesse, piste).
+  double get _speed => 0.2 + _smooth((s - _takeoff) / 1.6) * 1.4 - _smooth((s - _arrival - 0.6) / 1.6) * 1.0;
+
+  /// Le temps du décor : il avance plus vite quand l'avion va vite.
+  double get _travel => s * 0.2 + math.max(0, s - _takeoff) * 1.1 - math.max(0, s - _arrival - 0.6) * 0.8;
 
   @override
   void paint(Canvas c, Size z) {
     final all = Offset.zero & z;
+    // La caméra s'approche doucement tout le long du film.
+    c.save();
+    final zoom = 1 + 0.04 * math.sin(s * 0.35);
+    c.translate(z.width / 2, z.height / 2);
+    c.scale(zoom);
+    c.translate(-z.width / 2, -z.height / 2);
+
+    var sky = _mix(_dawnSky, _daySky, _smooth((s - _takeoff) / 2.0));
+    sky = _mix(sky, _warSky, _window(s, _war, _arrival + 0.2, 0.6) * 0.85);
+    sky = _mix(sky, _goldSky, _smooth((s - _arrival) / 1.4));
+    c.drawRect(
+      all.inflate(40),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: sky,
+          stops: const [0, 0.38, 0.7, 1],
+        ).createShader(all),
+    );
+    _sun(c, z);
+    _clouds(c, z, back: true);
+    _city(c, z);
+    _runway(c, z);
+    _speedLines(c, z);
+    _jets(c, z);
+    _plane(c, z);
+    _medals(c, z);
+    _clouds(c, z, back: false);
+    c.restore();
+
+    // Le bord rouge qui bat pendant la guerre, et le voile sombre des coins
+    final war = _window(s, _war, _arrival, 0.5);
     c.drawRect(
       all,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF1D7BF5), Color(0xFF4B9FFF), Color(0xFFA9D3FF), Color(0xFFEEF6FF)],
-          stops: [0, 0.38, 0.64, 0.88],
+        ..shader = RadialGradient(
+          radius: 0.9,
+          colors: [
+            Colors.transparent,
+            Color.lerp(const Color(0x66000814), const Color(0xAAB3101F), war * (0.6 + 0.4 * math.sin(s * 8)))!,
+          ],
+          stops: const [0.6, 1],
         ).createShader(all),
     );
-    _clouds(c, z);
-    _city(c, z);
-    if (s > 0) _demo(c, z);
-    final flash = 1 - ((s - _hit) / 0.3).abs();
-    if (flash > 0 && flash <= 1) {
-      c.drawRect(all, Paint()..color = const Color(0xFFFF5A2A).withValues(alpha: flash * 0.35));
+  }
+
+  void _sun(Canvas c, Size z) {
+    final rise = _smooth(s / 3);
+    final at = Offset(z.width * 0.78, z.height * (0.62 - 0.3 * rise + 0.25 * _climb));
+    final r = z.height * 0.11;
+    c.drawCircle(
+      at,
+      r * 3,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [const Color(0x88FFE7A8), const Color(0x00FFE7A8)],
+        ).createShader(Rect.fromCircle(center: at, radius: r * 3)),
+    );
+    c.drawCircle(at, r, Paint()..color = const Color(0xFFFFF1C4));
+  }
+
+  void _clouds(Canvas c, Size z, {required bool back}) {
+    final layers = back ? const [(0.14, 0.16, 0.05), (0.3, 0.12, 0.08)] : const [(0.7, 0.22, 0.22)];
+    for (final (i, (y, r, speed)) in layers.indexed) {
+      for (var n = 0; n < 3; n++) {
+        final x = (1.3 - (_travel * speed + i * 0.37 + n * 0.55) % 1.7) * z.width;
+        final at = Offset(
+          x,
+          (y + 0.35 * _climb * (back ? 0.4 : 1)) * z.height - (back ? 0 : z.height * 0.4 * (1 - _climb)),
+        );
+        final rad = r * z.height * (back ? 1.4 : 1.8);
+        c.save();
+        c.translate(at.dx, at.dy);
+        c.scale(1.9, 0.62);
+        c.drawCircle(
+          Offset.zero,
+          rad,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                Colors.white.withValues(alpha: back ? 0.7 : 0.85),
+                Colors.white.withValues(alpha: 0),
+              ],
+            ).createShader(Rect.fromCircle(center: Offset.zero, radius: rad)),
+        );
+        c.restore();
+      }
     }
   }
 
-  void _clouds(Canvas c, Size z) {
-    for (final (i, (y, r, speed)) in const [(0.16, 0.2, 0.018), (0.33, 0.14, 0.03), (0.52, 0.24, 0.045)].indexed) {
-      final x = (1.3 - (t * speed + i * 0.43) % 1.6) * z.width;
-      final at = Offset(x, y * z.height);
-      final rad = r * z.height * 1.7;
-      c.save();
-      c.translate(at.dx, at.dy);
-      c.scale(1.9, 0.6);
-      c.drawCircle(
-        Offset.zero,
-        rad,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [Colors.white.withValues(alpha: 0.75), Colors.white.withValues(alpha: 0)],
-          ).createShader(Rect.fromCircle(center: Offset.zero, radius: rad)),
-      );
-      c.restore();
-    }
-  }
-
+  /// Kinshasa en bas de l'écran : elle descend quand l'avion monte, revient à l'arrivée.
   void _city(Canvas c, Size z) {
     final img = skyline;
     if (img == null) return;
-    final h = z.height * 0.26;
+    final h = z.height * 0.3;
     final w = h * img.width / img.height;
+    final drop = _climb * z.height * 0.45;
     final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
+    final dusk = _smooth((s - _arrival) / 1.4) + (1 - _smooth((s - _takeoff) / 2));
     final paint = Paint()
       ..filterQuality = FilterQuality.medium
-      ..color = const Color(0xF2FFFFFF);
-    var x = -((t * 26) % w);
+      ..colorFilter = ColorFilter.mode(
+        Color.lerp(Colors.transparent, const Color(0x55301040), _clamp01(dusk))!,
+        BlendMode.srcATop,
+      );
+    var x = -((_travel * 30) % w);
     while (x < z.width) {
-      c.drawImageRect(img, src, Rect.fromLTWH(x, z.height - h, w, h), paint);
+      c.drawImageRect(img, src, Rect.fromLTWH(x, z.height * 0.86 - h + drop, w, h), paint);
       x += w;
     }
   }
 
-  void _demo(Canvas c, Size z) {
-    // L'esquive : un chasseur passe à la hauteur de l'avion.
-    if (s > 0.9 && s < 4) _fighter(c, _jetAt(0.9, 2.6, 0.47, z), z);
-    // Le crash : deux chasseurs traversent, le premier tire.
-    final jetStart = _hit - 2.0;
-    if (s > jetStart && s < jetStart + 5) {
-      _fighter(c, _jetAt(jetStart, 4.0, 0.24, z), z, afdl: true);
-      _fighter(c, _jetAt(jetStart + 0.25, 4.0, 0.68, z), z, afdl: true);
+  /// La piste de N'djili : l'asphalte, la ligne du milieu qui défile, les feux de bord.
+  void _runway(Canvas c, Size z) {
+    final top = z.height * 0.86 + _climb * z.height * 0.6;
+    if (top > z.height) return;
+    c.drawRect(Rect.fromLTRB(-40, top, z.width + 40, z.height + 40), Paint()..color = const Color(0xFF2A2E36));
+    c.drawRect(Rect.fromLTRB(-40, top, z.width + 40, top + 3), Paint()..color = const Color(0xFFDDE3EA));
+    final dash = Paint()..color = const Color(0xFFF2F4F7);
+    final step = z.width * 0.16;
+    final shift = (_travel * z.width * 0.9) % step;
+    for (var x = -shift; x < z.width + step; x += step) {
+      c.drawRect(Rect.fromLTWH(x, top + z.height * 0.06, step * 0.55, 4), dash);
     }
-    _missile(c, z);
-    _smoke(c, z);
-    if (s < _impact) _plane(c, z);
-    if (s > _reborn) _congoPlane(c, z);
-    _blast(c, _planeAt(_hit, z), s - _hit, z.height * 0.28, 0.7);
-    _blast(c, Offset(_planeAt(_impact, z).dx, z.height * 0.9), s - _impact, z.height * 0.5, 1.1);
+    final light = Paint()..color = const Color(0xFFFFE7A8);
+    for (var x = -shift * 0.5; x < z.width + step; x += step / 2) {
+      c.drawCircle(Offset(x, top + 8), 3.2, light);
+    }
+  }
+
+  void _speedLines(Canvas c, Size z) {
+    final k = _clamp01((_speed - 0.6) / 1.0) * (1 - _smooth((s - _arrival - 0.6) / 1.0));
+    if (k <= 0) return;
+    final p = Paint()
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 14; i++) {
+      final y = ((i * 0.618) % 1) * z.height;
+      final len = z.width * (0.08 + 0.06 * ((i * 0.37) % 1));
+      final x = z.width * 1.2 - ((_travel * (1.6 + (i % 3) * 0.4) + i * 0.29) % 1.5) * z.width;
+      p.color = Colors.white.withValues(alpha: 0.35 * k);
+      c.drawLine(Offset(x, y), Offset(x + len, y), p);
+    }
+  }
+
+  /// Où est l'avion : sur la piste, puis en l'air, à gauche de l'écran ; il esquive à la guerre et descend à la fin.
+  Offset _planeAt(Size z) {
+    final roll = _ease((s - 0.6) / (_takeoff + 0.6));
+    var x = -0.25 + 0.6 * roll;
+    final ground = 0.86 - 0.075;
+    final lift = _smooth((s - _takeoff - 0.6) / 1.6);
+    var y = ground - lift * 0.33 + _climb * 0.0;
+    // L'esquive : en haut, puis en bas
+    final dodge = _window(s, _war + 0.6, _war + 1.6, 0.35) - _window(s, _war + 1.5, _war + 2.4, 0.35) * 0.8;
+    y -= dodge * 0.17;
+    // L'arrivée : l'avion avance vers la droite et descend vers Kinshasa
+    final land = _smooth((s - _arrival - 0.4) / 2.6);
+    x += land * 0.12;
+    y += land * 0.12;
+    y += math.sin(s * 2.2) * 0.006 * lift;
+    return Offset(x * z.width, y * z.height);
   }
 
   void _plane(Canvas c, Size z) {
-    final len = z.height * 0.6;
-    final at = _planeAt(s, z);
-    final tilt = s > _hit
-        ? math.min((s - _hit) * 0.45, 0.72)
-        : -0.1 * (_smooth((s - 1.5) / 0.6) - _smooth((s - 2.5) / 0.4));
-    c.save();
-    c.translate(at.dx, at.dy);
-    c.rotate(tilt);
-    c.translate(-len / 2, -len / 4);
-    AircraftPainter.paint(c, Size(len, len / 2), _type, _liveries[s < _zaire ? 0 : 1], propPhase: t * 40, blink: t);
-    c.restore();
+    final at = _planeAt(z);
+    final len = z.height * 0.62;
+    final year = s < _journey ? 1960.0 : _yearAt(s);
+    // L'avion de l'époque ; au changement, le nouveau arrive en fondu.
+    var idx = 0;
+    for (var i = 0; i < _fleet.length; i++) {
+      if (year >= _fleet[i].$1) idx = i;
+    }
+    final type = _fleet[idx].$2;
+    final next = idx + 1 < _fleet.length ? _fleet[idx + 1] : null;
+    final swap = next == null ? 0.0 : _smooth((year - next.$1 + 1.2) / 1.2);
+    final livery = airlineAt(math.min(year, 2026.9)).livery;
+    final pitch =
+        -0.16 * (_smooth((s - _takeoff - 0.4) / 0.6) - _smooth((s - _takeoff - 2.0) / 1.0)) -
+        0.12 * (_window(s, _war + 0.6, _war + 1.6, 0.35) - _window(s, _war + 1.5, _war + 2.4, 0.35)) +
+        0.06 * _window(s, _arrival + 0.4, _end + 10, 0.8);
+    final gear = 1 - _smooth((s - _takeoff - 1.1) / 1.0) + _smooth((s - _arrival - 1.6) / 1.0);
+
+    void draw(AircraftType t, double alpha) {
+      if (alpha <= 0) return;
+      c.save();
+      c.translate(at.dx, at.dy);
+      c.rotate(pitch);
+      c.translate(-len / 2, -len / 4);
+      if (alpha < 1)
+        c.saveLayer(Rect.fromLTWH(-len, -len, len * 3, len * 2), Paint()..color = Color.fromRGBO(0, 0, 0, alpha));
+      AircraftPainter.paint(c, Size(len, len / 2), t, livery, propPhase: s * 40, gear: _clamp01(gear), blink: s);
+      if (alpha < 1) c.restore();
+      c.restore();
+    }
+
+    // L'ombre sur la piste tant qu'on est près du sol
+    final groundY = z.height * 0.86 + _climb * z.height * 0.6;
+    final near = 1 - _clamp01((groundY - at.dy) / (z.height * 0.4));
+    if (near > 0) {
+      c.drawOval(
+        Rect.fromCenter(center: Offset(at.dx, groundY + 6), width: len * 0.8, height: 10),
+        Paint()..color = Colors.black.withValues(alpha: 0.25 * near),
+      );
+    }
+    draw(type, 1 - swap);
+    if (next != null) draw(next.$2, swap);
   }
 
-  /// L'avion renaît aux couleurs du Congo et vient se placer à droite du bouton.
-  void _congoPlane(Canvas c, Size z) {
-    final len = z.height * 0.68;
-    final x = -0.35 + 1.05 * _ease((s - _reborn) / 1.1);
-    c.save();
-    c.translate(x * z.width, (0.47 + math.sin(s * 2) * 0.012) * z.height);
-    c.translate(-len / 2, -len / 4);
-    AircraftPainter.paint(c, Size(len, len / 2), _type, _liveries[2], propPhase: t * 40, blink: t);
-    c.restore();
+  /// Les médaillons d'histoire : ils arrivent de la droite, rejoignent l'avion, éclatent en étoiles.
+  void _medals(Canvas c, Size z) {
+    if (photos.isEmpty) return;
+    final plane = _planeAt(z);
+    for (var i = 0; i < photos.length; i++) {
+      final born = _journey + 0.5 + i * 0.85;
+      final k = (s - born) / 1.0;
+      if (k < 0 || k > 1.35) continue;
+      final start = Offset(z.width * 1.1, z.height * (0.25 + 0.15 * (i % 3)));
+      final target = plane.translate(z.height * 0.12, -z.height * 0.04);
+      final r = z.height * 0.085;
+      if (k <= 1) {
+        final p = _inOut(k);
+        final at = Offset.lerp(start, target, p)! + Offset(0, -math.sin(p * math.pi) * z.height * 0.12);
+        final size = r * (1 - 0.35 * p);
+        c.drawCircle(at, size + 5, Paint()..color = const Color(0xFFF5A800));
+        c.drawCircle(at, size + 2.5, Paint()..color = const Color(0xFFFFE066));
+        c.save();
+        c.clipPath(Path()..addOval(Rect.fromCircle(center: at, radius: size)));
+        final img = photos[i];
+        final side = math.min(img.width, img.height).toDouble();
+        c.drawImageRect(
+          img,
+          Rect.fromLTWH((img.width - side) / 2, 0, side, side),
+          Rect.fromCircle(center: at, radius: size),
+          Paint()..filterQuality = FilterQuality.medium,
+        );
+        c.restore();
+      } else {
+        // Les étoiles qui jaillissent quand l'avion l'attrape
+        final b = (k - 1) / 0.35;
+        for (var n = 0; n < 8; n++) {
+          final a = n * math.pi / 4 + i;
+          final p = target + Offset(math.cos(a), math.sin(a)) * (z.height * 0.12 * _ease(b));
+          c.drawCircle(p, 4 * (1 - b) + 1, Paint()..color = const Color(0xFFFFE066).withValues(alpha: 1 - b));
+        }
+      }
+    }
   }
 
-  void _fighter(Canvas c, Offset at, Size z, {bool afdl = false}) {
-    final l = z.height * 0.24;
+  /// Deux avions de guerre, gris foncé, sans insigne, qui traversent l'écran en sens inverse.
+  void _jets(Canvas c, Size z) {
+    for (final (i, (delay, y)) in const [(0.3, 0.36), (1.2, 0.62)].indexed) {
+      final k = (s - _war - delay) / 1.6;
+      if (k < 0 || k > 1) continue;
+      final at = Offset(z.width * (1.2 - 1.5 * k), z.height * y + math.sin(k * 6 + i) * 6);
+      _jet(c, at, z.height * 0.3);
+    }
+  }
+
+  void _jet(Canvas c, Offset at, double l) {
     c.save();
     c.translate(at.dx, at.dy);
     c.scale(l / 100);
+    // La flamme de la postcombustion, à l'arrière (à droite : il vole vers la gauche)
+    c.drawOval(
+      Rect.fromCenter(center: const Offset(58, 0), width: 22, height: 7),
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFFFF4C2), Color(0xFFFF8A1A), Color(0x00FF5A00)],
+        ).createShader(const Rect.fromLTWH(47, -4, 22, 8)),
+    );
+    final hull = Path()
+      ..moveTo(-52, 0)
+      ..cubicTo(-34, -7, -10, -9, 16, -8)
+      ..lineTo(48, -6)
+      ..lineTo(48, 6)
+      ..lineTo(0, 8)
+      ..cubicTo(-24, 7, -40, 4, -52, 0)
+      ..close();
+    c.drawPath(
+      hull,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF8A939E), Color(0xFF4A525C), Color(0xFF2A3038)],
+        ).createShader(const Rect.fromLTWH(-52, -9, 100, 18)),
+    );
+    final wing = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF5A636E), Color(0xFF2A3038)],
+      ).createShader(const Rect.fromLTWH(-10, -30, 60, 60));
     c.drawPath(
       Path()
-        ..moveTo(50, -5)
-        ..lineTo(92, -4)
-        ..lineTo(108, -3)
-        ..lineTo(108, 3)
-        ..lineTo(50, 5)
+        ..moveTo(-6, 2)
+        ..lineTo(30, 28)
+        ..lineTo(40, 28)
+        ..lineTo(30, 4)
         ..close(),
-      Paint()..color = const Color(0xFFFFB020).withValues(alpha: 0.75),
+      wing,
     );
     c.drawPath(
       Path()
-        ..moveTo(-50, 0)
-        ..cubicTo(-30, -8, -6, -10, 20, -9)
-        ..lineTo(52, -7)
-        ..lineTo(52, 7)
-        ..lineTo(0, 9)
-        ..cubicTo(-22, 8, -38, 5, -50, 0)
+        ..moveTo(26, -6)
+        ..lineTo(46, -28)
+        ..lineTo(54, -28)
+        ..lineTo(50, -6)
         ..close(),
-      Paint()..color = const Color(0xFF3F4C3B),
+      wing,
     );
+    // La verrière et son reflet
     c.drawPath(
       Path()
-        ..moveTo(-8, 2)
-        ..lineTo(34, 30)
-        ..lineTo(44, 30)
-        ..lineTo(32, 4)
+        ..moveTo(-30, -6)
+        ..quadraticBezierTo(-18, -15, -2, -9)
         ..close(),
-      Paint()..color = const Color(0xFF2C362A),
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFCFEFFF), Color(0xFF3A7AB0)],
+        ).createShader(const Rect.fromLTWH(-30, -15, 28, 9)),
     );
-    c.drawPath(
-      Path()
-        ..moveTo(28, -7)
-        ..lineTo(50, -30)
-        ..lineTo(58, -30)
-        ..lineTo(52, -7)
-        ..close(),
-      Paint()..color = const Color(0xFF2C362A),
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(-26, -6)
-        ..quadraticBezierTo(-14, -15, 2, -9)
-        ..close(),
-      Paint()..color = const Color(0xFF9AD0F0),
-    );
-    if (afdl) {
-      final tag = TextPainter(
-        text: const TextSpan(
-          text: 'AFDL',
-          style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tag.paint(c, const Offset(-8, -7.5));
-    }
     c.restore();
   }
 
-  void _missile(Canvas c, Size z) {
-    const launch = _hit - 0.8;
-    if (s < launch || s >= _hit) return;
-    final from = _jetAt(_hit - 2.0, 4.0, 0.24, z).translate(0, 0);
-    final start = Offset((1.25 - 1.6 * (1.2 / 4.0)) * z.width, from.dy);
-    final to = _planeAt(_hit, z);
-    final p = (s - launch) / 0.8;
-    final at = Offset.lerp(start, to, p * p)!;
-    final dir = (to - start) / (to - start).distance;
-    c.drawLine(
-      at,
-      at - dir * z.height * 0.3 * p,
-      Paint()
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round
-        ..shader = ui.Gradient.linear(at, at - dir * z.height * 0.3, [Colors.white, Colors.white.withValues(alpha: 0)]),
-    );
-    c.drawLine(
-      at,
-      at + dir * z.height * 0.06,
-      Paint()
-        ..strokeWidth = 5
-        ..strokeCap = StrokeCap.round
-        ..color = ChachaColors.red,
-    );
-    c.drawCircle(at, 5, Paint()..color = const Color(0xFFFFB020));
-  }
-
-  void _smoke(Canvas c, Size z) {
-    for (var i = 0; i < 26; i++) {
-      final born = _hit + i * 0.06;
-      final age = s - born;
-      if (age < 0 || age > 1.8 || born > _impact) continue;
-      final at = _planeAt(born, z).translate(-z.height * 0.12, -age * z.height * 0.08);
-      final k = age / 1.8;
-      c.drawCircle(
-        at,
-        z.height * (0.025 + 0.07 * k),
-        Paint()
-          ..color = Color.lerp(const Color(0xFF3A3A3A), const Color(0xFFB8B8B8), k)!.withValues(alpha: 0.75 * (1 - k)),
-      );
-    }
-  }
-
-  void _blast(Canvas c, Offset at, double age, double size, double life) {
-    if (age < 0 || age > life) return;
-    final k = age / life;
-    final r = size * _ease(k);
-    c.drawCircle(at, r, Paint()..color = const Color(0xFFFF7A1A).withValues(alpha: 0.75 * (1 - k)));
-    c.drawCircle(at, r * 0.62, Paint()..color = const Color(0xFFFFD23C).withValues(alpha: 0.9 * (1 - k)));
-    final bit = Paint()..color = const Color(0xFF3A2A1E).withValues(alpha: 1 - k);
-    for (var i = 0; i < 12; i++) {
-      final a = i * math.pi / 6 + 0.2;
-      c.drawCircle(at + Offset(math.cos(a), math.sin(a)) * r * 1.25, 2.8, bit);
-    }
-  }
-
   @override
-  bool shouldRepaint(_SkyPainter old) => old.t != t || old.skyline != skyline;
+  bool shouldRepaint(_FilmPainter old) => old.s != s || old.skyline != skyline || old.photos.length != photos.length;
 }

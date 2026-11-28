@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 import '../theme/chacha_colors.dart';
 
 /// La fenêtre douce du jeu : un fond bleu nuit, des bords tout ronds, un titre, et un contenu qui défile
@@ -84,6 +86,16 @@ class SoftButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = onTap != null;
+    // Le bouton principal : rouge, en relief, comme les autres boutons du jeu.
+    if (!quiet) {
+      return GlassButton(
+        onTap: onTap,
+        tint: const Color(0xFFCE1021),
+        radius: 999,
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+        child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+      );
+    }
     return Opacity(
       opacity: on ? 1 : 0.45,
       child: Material(

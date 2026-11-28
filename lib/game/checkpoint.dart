@@ -8,7 +8,7 @@ import 'telemetry.dart';
 /// Il est posé à l'entrée de chaque zone de turbulence, à la sortie, et à chaque décennie.
 /// L'argent, lui, est celui qui restait au moment du crash : ce qui a été dépensé est perdu.
 class Checkpoint {
-  Checkpoint(this.year, this.score, this.medals, {this.money = 3000, this.seconds = 0});
+  Checkpoint(this.year, this.score, this.medals, {this.money = 3000, this.seconds = 0, this.airport});
 
   final double year;
   int score;
@@ -17,6 +17,9 @@ class Checkpoint {
 
   /// Le temps de vol depuis 1960, gardé d'une reprise à l'autre : c'est lui qui compte au championnat.
   double seconds;
+
+  /// La ville de l'aéroport où l'on était : la reprise repart de là.
+  String? airport;
 
   static const _key = 'chacha243.checkpoint';
 
@@ -30,6 +33,7 @@ class Checkpoint {
         int.parse(v[2]),
         money: v.length > 3 ? int.parse(v[3]) : 3000,
         seconds: v.length > 4 ? double.parse(v[4]) : 0,
+        airport: v.length > 5 && v[5].isNotEmpty ? v[5] : null,
       );
     } catch (_) {
       return null;
@@ -47,6 +51,7 @@ class Checkpoint {
         '$medals',
         '$money',
         '$seconds',
+        airport ?? '',
       ]);
     } catch (_) {}
   }

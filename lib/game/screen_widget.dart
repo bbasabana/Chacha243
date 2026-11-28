@@ -4,13 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:quick_actions/quick_actions.dart';
 
-/// Le widget de l'écran d'accueil et les raccourcis de l'icône (appui long) : sur Android seulement.
+/// Le widget de l'écran d'accueil (Android) et les raccourcis de l'icône, par un appui long (Android et iPhone).
 class ScreenWidget {
   ScreenWidget._();
 
   static const _provider = 'cd.chacha243.chacha243.ChachaWidgetProvider';
 
   static bool get _android => !kIsWeb && Platform.isAndroid;
+  static bool get _ios => !kIsWeb && Platform.isIOS;
 
   /// Le widget montre l'année atteinte et la part du voyage déjà faite.
   static Future<void> update(double year) async {
@@ -49,15 +50,19 @@ class ScreenWidget {
 
   /// Les raccourcis de l'icône, et l'écoute du widget.
   static Future<void> start() async {
-    if (!_android) return;
+    if (!_android && !_ios) return;
     try {
       const actions = QuickActions();
       await actions.initialize((type) => opened.value = type);
-      await actions.setShortcutItems(const [
-        ShortcutItem(type: 'continuer', localizedTitle: 'Continuer le vol', icon: 'shortcut_play'),
-        ShortcutItem(type: 'parcours', localizedTitle: 'Ton parcours', icon: 'shortcut_route'),
-        ShortcutItem(type: 'decoller', localizedTitle: 'Décoller en 1960', icon: 'shortcut_takeoff'),
+      // Sur iPhone, les raccourcis s'affichent sans image : iOS met son propre style.
+      String? icon(String name) => _android ? name : null;
+      await actions.setShortcutItems([
+        ShortcutItem(type: 'continuer', localizedTitle: 'Continuer le vol', icon: icon('shortcut_play')),
+        ShortcutItem(type: 'duel', localizedTitle: 'Jouer en ligne', icon: icon('shortcut_duel')),
+        ShortcutItem(type: 'parcours', localizedTitle: 'Ton parcours', icon: icon('shortcut_route')),
+        ShortcutItem(type: 'decoller', localizedTitle: 'Décoller en 1960', icon: icon('shortcut_takeoff')),
       ]);
+      if (!_android) return;
       final first = await HomeWidget.initiallyLaunchedFromHomeWidget();
       if (first != null) opened.value = 'continuer';
       HomeWidget.widgetClicked.listen((uri) {
