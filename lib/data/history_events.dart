@@ -43,13 +43,6 @@ class HistoryEvent {
   /// Un grand moment de gloire (le combat du siècle) se montre de la même façon, en grand.
   final bool tribute;
 
-  /// La ligne de la fiche en vol : le résumé, sinon la première phrase du texte.
-  String get line {
-    if (brief case final b?) return b;
-    final end = RegExp(r'[.!?…](\s|$)').firstMatch(text);
-    return end == null ? text : text.substring(0, end.start + 1);
-  }
-
   /// Les années de vie, sous le nom, dans l'hommage (« 1966 – 2024 »).
   final String? lifespan;
 
@@ -128,7 +121,7 @@ const historyEvents = <HistoryEvent>[
     '30 juin 1960',
     'Kinshasa (Léopoldville)',
     'Indépendance',
-    "Le Congo devient indépendant. Toute la ville danse sur « Indépendance Cha Cha » de Grand Kallé.",
+    "Le 30 juin 1960, après 75 ans de colonisation belge, le Congo devient un pays libre. Le roi des Belges, Baudouin, vient à Léopoldville ; Joseph Kasa-Vubu devient président et Patrice Lumumba Premier ministre. Le soir, toute la ville danse sur « Indépendance Cha Cha » de Grand Kallé et l'African Jazz.",
     photo: 'kalle',
     song: 'chacha',
   ),
@@ -158,7 +151,7 @@ const historyEvents = <HistoryEvent>[
     'depuis 1922',
     'Léopoldville',
     'Bralima et Marsavco',
-    'Le pays fabrique sa bière et son savon : la Marsavco naît en 1922, la Bralima le 23 octobre 1923, et la première Primus sort en 1926.',
+    "Bien avant l'indépendance, le pays fabrique lui-même sa bière et son savon. La Marsavco naît en 1922 et fait le savon et l'huile ; la Bralima naît le 23 octobre 1923 et sort sa première bière Primus en 1926. Ces usines donnent du travail à des milliers de Congolais.",
   ),
   HistoryEvent(
     1960.82,
@@ -186,7 +179,7 @@ const historyEvents = <HistoryEvent>[
     'années 1960',
     'Léopoldville',
     'Franco et l\'OK Jazz font danser le pays',
-    'Franco Luambo Makiadi, né en 1938, et son OK Jazz, fondé en 1956, font danser tout le pays sur la rumba.',
+    "Franco Luambo Makiadi, né en 1938, joue de la guitare depuis qu'il est enfant. En 1956, il fonde avec ses amis l'OK Jazz, qui deviendra le TPOK Jazz. Au début des années 1960, leurs chansons de rumba passent dans tous les bars, à la radio et dans les fêtes du pays.",
     song: 'okjazz',
   ),
   HistoryEvent(
@@ -195,7 +188,7 @@ const historyEvents = <HistoryEvent>[
     '29 juin 1961',
     'Kinshasa',
     'Naissance d\'Air Congo',
-    'Air Congo fait son premier vol, avec des DC-3, DC-4 et DC-6.',
+    "En juin 1961, le pays a sa propre compagnie d'avions : Air Congo. Ses premiers avions à hélices, des DC-3, DC-4 et DC-6, relient Léopoldville aux grandes villes du pays. En 1971, elle deviendra Air Zaïre.",
   ),
   HistoryEvent(
     1964.04,
@@ -203,7 +196,7 @@ const historyEvents = <HistoryEvent>[
     '16 janvier 1964',
     'Kwilu (Idiofa, Gungu)',
     'Rébellion de Pierre Mulele',
-    'Ancien ministre de Lumumba, Pierre Mulele soulève le Kwilu. La rébellion durera jusqu\'en 1968.',
+    "Pierre Mulele, ancien ministre de Lumumba, revient de Chine et soulève la province du Kwilu en janvier 1964. Ses combattants, souvent des jeunes paysans, veulent chasser le pouvoir de Léopoldville. La rébellion durera jusqu'en 1968.",
     photo: 'mulele',
   ),
   HistoryEvent(
@@ -231,7 +224,7 @@ const historyEvents = <HistoryEvent>[
     '1964',
     'Kisangani (Stanleyville)',
     'Rébellions',
-    "L'Est et le centre du pays sont secoués par les rébellions.",
+    "En 1964, des rebelles qu'on appelle les Simba (« lions » en swahili) prennent une grande partie de l'Est et du centre du pays. En août, ils s'emparent de Stanleyville, l'actuelle Kisangani. Le pays vit des mois de combats et de peur.",
     war: true,
   ),
   HistoryEvent(
@@ -254,7 +247,7 @@ const historyEvents = <HistoryEvent>[
     '2 juin 1966',
     'Kinshasa',
     'Les martyrs de la Pentecôte',
-    'Évariste Kimba, Jérôme Anany, Emmanuel Bamba et Alexandre Mahamba sont pendus en public. Le stade des Martyrs porte leur nom.',
+    "Le 2 juin 1966, jour de la Pentecôte, quatre hommes politiques, Évariste Kimba, Jérôme Anany, Emmanuel Bamba et Alexandre Mahamba, sont accusés de complot contre Mobutu et pendus devant la foule à Kinshasa. Plus tard, le grand stade de Kinshasa prendra leur nom : le stade des Martyrs.",
     brief:
         'Quatre anciens ministres, accusés de complot, sont pendus devant la foule. Le stade des Martyrs porte leur nom.',
   ),
@@ -264,7 +257,7 @@ const historyEvents = <HistoryEvent>[
     '1er juillet 1966',
     'Tout le pays',
     'Les villes changent de nom',
-    'Léopoldville devient Kinshasa, Élisabethville Lubumbashi, Stanleyville Kisangani.',
+    "En 1966, les villes quittent leurs noms coloniaux, donnés par les Belges : Léopoldville devient Kinshasa, Élisabethville devient Lubumbashi, Stanleyville devient Kisangani. Le pays reprend des noms de chez lui.",
   ),
   HistoryEvent(
     1967.0,
@@ -308,7 +301,7 @@ const historyEvents = <HistoryEvent>[
     '21 janvier 1968',
     'Addis-Abeba',
     'Champions d\'Afrique',
-    'Les Léopards remportent leur première Coupe d\'Afrique des nations en battant le Ghana 1 à 0 en finale.',
+    "En janvier 1968, à Addis-Abeba, en Éthiopie, les Léopards du Congo-Kinshasa battent le Ghana 1 à 0 en finale, grâce à un but de Pierre Kalala. C'est la première Coupe d'Afrique des nations du pays : tout Kinshasa fête ses champions.",
     brief: 'Les Léopards battent le Ghana 1 à 0 à Addis-Abeba : première Coupe d\'Afrique du Congo.',
     medal: 'CAN 1968',
     intro: 'Première Coupe d\'Afrique pour le Congo · attrape les ballons',
@@ -320,7 +313,7 @@ const historyEvents = <HistoryEvent>[
     'octobre 1968',
     'Kinshasa',
     'Mort de Pierre Mulele',
-    'Rentré au pays sur une promesse d\'amnistie, Pierre Mulele est exécuté.',
+    "En septembre 1968, on promet à Pierre Mulele le pardon s'il rentre au pays. Il revient à Kinshasa, mais il est arrêté, jugé et exécuté début octobre. Sa mort choque beaucoup de Congolais.",
     brief: 'Rentré d\'exil sur une promesse d\'amnistie, l\'ancien chef de la rébellion du Kwilu est exécuté.',
     photo: 'mulele',
   ),
@@ -453,7 +446,7 @@ const historyEvents = <HistoryEvent>[
     'juin 1974',
     'Allemagne',
     'Les Léopards à la Coupe du monde',
-    'Le Zaïre est la première nation d\'Afrique noire à jouer une Coupe du monde, en Allemagne en 1974.',
+    "En juin 1974, le Zaïre est le premier pays d'Afrique noire à jouer une Coupe du monde, en Allemagne. Face au Brésil, à l'Écosse et à la Yougoslavie, les Léopards perdent leurs trois matchs, mais tout le pays est fier d'eux.",
     photo: 'mondial74',
     medal: 'Mondial 74',
     intro: 'Premier pays d\'Afrique noire à la Coupe du monde',
@@ -464,7 +457,7 @@ const historyEvents = <HistoryEvent>[
     'septembre 1974',
     'Kinshasa',
     'Festival Zaïre 74',
-    'Les plus grands musiciens d\'Afrique et d\'Amérique jouent à Kinshasa.',
+    "En septembre 1974, juste avant le combat Ali – Foreman, Kinshasa reçoit un grand festival de musique. James Brown, B.B. King, Miriam Makeba, Franco et Tabu Ley chantent devant des milliers de spectateurs au stade du 20 Mai.",
   ),
   HistoryEvent(
     1974.83,
@@ -498,7 +491,7 @@ const historyEvents = <HistoryEvent>[
     '1976',
     'Yambuku (Équateur)',
     'Première épidémie d\'Ebola',
-    'Le virus Ebola est identifié pour la première fois, près de la rivière Ebola.',
+    "En 1976, une maladie inconnue et très dangereuse frappe Yambuku, un village de l'Équateur. Les médecins découvrent un nouveau virus et lui donnent le nom d'une rivière toute proche : Ebola. C'est la première fois qu'on le voit dans le monde.",
   ),
   HistoryEvent(
     1977.12,
@@ -506,7 +499,7 @@ const historyEvents = <HistoryEvent>[
     'février 1977',
     'Kinshasa',
     'Naissance de Viva la Musica',
-    'Papa Wemba fonde Viva la Musica. Le style et la sape kinoise font le tour du monde.',
+    "En 1977, Papa Wemba, ancien chanteur de Zaïko Langa Langa, fonde son orchestre, Viva la Musica, dans son « village Molokaï » à Matonge. Il devient aussi le roi de la Sape : s'habiller avec élégance devient tout un art, connu jusqu'à Paris.",
     song: 'viva',
   ),
   HistoryEvent(
@@ -515,7 +508,7 @@ const historyEvents = <HistoryEvent>[
     '1977',
     'Katanga (Shaba)',
     'Guerre du Shaba I',
-    'Des rebelles venus d\'Angola attaquent le Shaba.',
+    "En mars 1977, des rebelles du FLNC, d'anciens gendarmes katangais réfugiés en Angola, entrent au Shaba, le nom du Katanga à l'époque. Ils avancent vers les villes minières. Avec l'aide de soldats marocains, l'armée zaïroise les repousse : on l'appelle la guerre des 80 jours.",
     war: true,
   ),
   HistoryEvent(
@@ -524,7 +517,7 @@ const historyEvents = <HistoryEvent>[
     'mai 1978',
     'Kolwezi',
     'Guerre du Shaba II',
-    'Kolwezi est prise par des rebelles, puis reprise.',
+    "En mai 1978, les rebelles du FLNC reviennent et prennent Kolwezi, la ville du cuivre et du cobalt. Des habitants et des étrangers sont pris au piège. Des parachutistes français et belges sautent sur la ville et la reprennent en quelques jours.",
     war: true,
   ),
   HistoryEvent(
@@ -532,9 +525,8 @@ const historyEvents = <HistoryEvent>[
     EventKind.glory,
     '2 – 6 mai 1980',
     'Kinshasa',
-    'Visite du pape Jean-Paul II',
-    'Pour la première fois, un pape vient au Zaïre. Jean-Paul II est reçu par Mobutu et célèbre la messe '
-        'devant une foule immense à Kinshasa.',
+    "Première visite du pape Jean-Paul II",
+    "Du 2 au 6 mai 1980, Jean-Paul II vient au Zaïre : c'est la première fois qu'un pape pose le pied dans le pays, et son tout premier voyage en Afrique. Accueilli par le cardinal Malula, il célèbre de grandes messes à Kinshasa et à Kisangani, et ordonne de nouveaux évêques africains.",
     photo: 'jeanpaul2',
     medal: 'Jean-Paul II · 1980',
     intro: 'Le pape Jean-Paul II arrive au Zaïre',
@@ -545,7 +537,7 @@ const historyEvents = <HistoryEvent>[
     '1981',
     'Kinshasa',
     'Naissance de Wenge Musica',
-    'Des jeunes de Kinshasa créent Wenge Musica. Le groupe se séparera en 1997 en deux orchestres célèbres.',
+    "En 1981, des lycéens de Kinshasa, parmi eux JB Mpiana, Werrason et Didier Masela, fondent Wenge Musica. Leur rumba, jeune et pleine d'énergie, fait danser toute une génération. En 1997, le groupe se sépare en deux : Wenge BCBG de JB Mpiana et Wenge Maison Mère de Werrason.",
     photo: 'wenge',
     song: 'wenge',
   ),
@@ -623,8 +615,7 @@ const historyEvents = <HistoryEvent>[
     '14 – 16 août 1985',
     'Kinshasa',
     'Deuxième visite de Jean-Paul II',
-    'Deuxième visite du pape au Zaïre. Le 15 août 1985, à Kinshasa, il béatifie sœur Anuarite Nengapeta, '
-        'la première Zaïroise déclarée bienheureuse.',
+    "Cinq ans après sa première visite, le pape Jean-Paul II revient au Zaïre, du 14 au 16 août 1985. Le 15 août, à Kinshasa, il déclare bienheureuse sœur Anuarite Nengapeta : cette religieuse, née en 1939 près de Wamba, a été tuée en 1964 pendant la rébellion parce qu'elle refusait de céder à un officier. C'est la première Zaïroise ainsi honorée. Le pape va aussi à Lubumbashi.",
     photo: 'jeanpaul2',
     medal: 'Jean-Paul II · 1985',
   ),
@@ -633,21 +624,19 @@ const historyEvents = <HistoryEvent>[
     EventKind.life,
     '1986',
     'Kinshasa',
-    'Le premier téléphone portable',
-    'Miko Rwayitare lance Telecel Zaïre, le premier réseau de téléphone mobile d\'Afrique subsaharienne. '
-        'Les premiers portables sont gros comme une brique et coûtent une fortune.',
+    "Telecel, le premier réseau de portables",
+    "En 1986, l'homme d'affaires Miko Rwayitare lance Telecel au Zaïre : le premier réseau de téléphone portable d'Afrique au sud du désert du Sahara, ce qu'on appelle l'Afrique subsaharienne. Pour la première fois, on peut appeler sans fil, depuis sa voiture ou dans la rue. Les premiers téléphones sont gros comme une brique et coûtent très cher. Telecel ira ensuite dans plusieurs autres pays d'Afrique.",
     photo: 'telecel',
-    brief: 'Le premier réseau mobile d\'Afrique subsaharienne.',
+    brief: "Le premier réseau de téléphone portable d'Afrique au sud du Sahara.",
     medal: 'Telecel',
   ),
   HistoryEvent(
     1989.78,
     EventKind.memory,
     '12 octobre 1989',
-    'Bruxelles, Kinshasa',
+    "Belgique, Kinshasa",
     'Franco Luambo Makiadi nous quitte',
-    'Le 12 octobre 1989, le « Grand Maître » Franco Luambo Makiadi, roi de la rumba et chef de l\'OK Jazz, meurt à Bruxelles. '
-        'Tout le Zaïre le pleure : quatre jours de deuil national, et des milliers de Kinois l\'accompagnent jusqu\'à la Gombe.',
+    "Le 12 octobre 1989, Franco Luambo Makiadi, le « Grand Maître » de la rumba et chef du TPOK Jazz, meurt malade dans un hôpital en Belgique, à 51 ans. Son corps est ramené à Kinshasa : le pays observe quatre jours de deuil national, on vient lui dire adieu au Palais du Peuple, puis des milliers de Kinois l'accompagnent jusqu'au cimetière de la Gombe, où il repose.",
     photo: 'franco',
     song: 'mario',
     intro: 'Adieu au « Grand Maître » de la rumba',
@@ -670,7 +659,8 @@ const historyEvents = <HistoryEvent>[
     'années 1990 (à confirmer)',
     'Ituri, Kinshasa',
     'Ayidini Abala, père du réveil',
-    'À cette époque, les églises de réveil et leurs chants se répandent dans tout le pays. Le pasteur Ayidini Abala, né le 15 juillet 1927 en Ituri, fondateur de son église, est appelé le père du réveil au Congo.',
+    "Les églises de réveil sont des églises chrétiennes nouvelles, avec beaucoup de prière, de louange et de chants. Dans les années 1990, elles se répandent dans tout le pays et leurs chants passent partout. Le pasteur Ayidini Abala, né le 15 juillet 1927 en Ituri et fondateur de son église, est appelé le « père du réveil » au Congo.",
+    brief: "Le pasteur qu'on appelle le « père du réveil » au Congo.",
     photo: 'abala',
     medal: 'Ayidini Abala',
     intro: 'Le père du réveil au Congo',
@@ -691,7 +681,7 @@ const historyEvents = <HistoryEvent>[
     '16 février 1992',
     'Kinshasa',
     'La marche des chrétiens',
-    'Des milliers de chrétiens marchent pour la reprise de la Conférence nationale. La marche est réprimée dans le sang.',
+    "Le 16 février 1992, des milliers de chrétiens marchent dans Kinshasa avec des bibles, des chapelets et des bougies. Sans armes, ils demandent la reprise de la Conférence nationale, que le pouvoir vient d'arrêter. Les soldats tirent sur la foule : de nombreux marcheurs sont tués.",
   ),
   HistoryEvent(
     1992.5,
@@ -699,7 +689,7 @@ const historyEvents = <HistoryEvent>[
     '1991 – 1992',
     'Kinshasa',
     'Conférence nationale souveraine',
-    'Le pays débat de son avenir pendant des mois.',
+    "D'août 1991 à décembre 1992, près de 2 800 délégués venus de tout le pays se réunissent au Palais du Peuple, à Kinshasa : partis, églises, syndicats, associations. Chacun dit ce qui ne va pas et propose un avenir pour le Zaïre. Mgr Laurent Monsengwo la préside, et elle élit Étienne Tshisekedi Premier ministre.",
   ),
   HistoryEvent(
     1993.8,
@@ -707,7 +697,7 @@ const historyEvents = <HistoryEvent>[
     '22 octobre 1993',
     'Kinshasa',
     'Le nouveau zaïre',
-    'Les prix montent si vite qu\'il faut une nouvelle monnaie : 1 nouveau zaïre vaut 3 millions d\'anciens zaïres.',
+    "En 1993, les prix montent chaque jour : c'est ce qu'on appelle l'hyperinflation. Il faut des liasses de billets pour acheter du pain. Le 22 octobre 1993, l'État crée une nouvelle monnaie, le nouveau zaïre : 1 nouveau zaïre vaut 3 millions d'anciens zaïres.",
     photo: 'billetnz',
   ),
   HistoryEvent(
@@ -716,27 +706,33 @@ const historyEvents = <HistoryEvent>[
     '1994',
     'Goma',
     'Réfugiés et choléra',
-    'Des centaines de milliers de réfugiés rwandais arrivent à Goma ; le choléra frappe.',
+    "En juillet 1994, après le génocide contre les Tutsi au Rwanda, plus d'un million de Rwandais fuient vers le Zaïre et arrivent à Goma en quelques jours. Dans les camps, l'eau propre manque, et le choléra, une maladie qui se transmet par l'eau sale, fait des dizaines de milliers de morts.",
   ),
   HistoryEvent(
     1994.7,
     EventKind.life,
     '14 septembre 1994',
     'Kinshasa',
-    'Naissance du stade',
-    'Construit avec la Chine de 1988 à 1993, le grand stade de Kinshasa ouvre ses 80 000 places. Il s\'appelle d\'abord '
-        'stade Kamanyola, du nom d\'une bataille de 1964 contre les rebelles Simba, dont Mobutu a fait celui de sa division d\'élite. '
-        'Il prendra en 1997 le nom de stade des Martyrs de la Pentecôte.',
+    "Construction du stade des Martyrs",
+    "Pendant cinq ans, de 1988 à 1993, des ouvriers chinois et zaïrois construisent à Kinshasa le plus grand stade du pays, payé grâce à la coopération avec la Chine. Il ouvre le 14 septembre 1994 avec 80 000 places. On l'appelle d'abord stade Kamanyola ; en 1997, il prend le nom de stade des Martyrs de la Pentecôte, en souvenir des quatre hommes pendus en public en 1966.",
+    brief: "Le plus grand stade du pays, construit avec la Chine.",
     photo: 'stade',
   ),
-  HistoryEvent(1995.4, EventKind.obstacle, '1995', 'Kikwit', 'Ebola à Kikwit', 'Nouvelle épidémie d\'Ebola.'),
+  HistoryEvent(
+    1995.4,
+    EventKind.obstacle,
+    '1995',
+    'Kikwit',
+    'Ebola à Kikwit',
+    "En 1995, la fièvre Ebola revient, cette fois à Kikwit, une grande ville du Bandundu. La maladie se transmet par le contact avec les malades : environ 250 personnes meurent, dont beaucoup d'infirmiers et de médecins qui les soignaient. La ville est mise à l'écart pour arrêter l'épidémie.",
+  ),
   HistoryEvent(
     1995.45,
     EventKind.memory,
     'juin 1995',
     'Kinshasa',
     'Fin d\'Air Zaïre',
-    'Couverte de dettes, Air Zaïre s\'arrête.',
+    "Air Zaïre, la compagnie nationale née d'Air Congo, a de vieux avions et beaucoup de dettes. En 1995, elle s'arrête de voler. Le Zaïre n'a plus de grande compagnie nationale : de petites compagnies privées prennent sa place.",
   ),
   HistoryEvent(
     1996.02,
@@ -896,7 +892,7 @@ const historyEvents = <HistoryEvent>[
     '30 novembre 1999',
     'New York, Kinshasa',
     'Les Casques bleus de la MONUC',
-    'L\'ONU crée la MONUC pour accompagner la paix au Congo.',
+    "Le 30 novembre 1999, l'ONU, l'organisation qui réunit presque tous les pays du monde, crée la MONUC. Des Casques bleus, des soldats venus de nombreux pays, arrivent au Congo pour surveiller le cessez-le-feu et aider à ramener la paix.",
   ),
   HistoryEvent(
     2000.13,
@@ -914,7 +910,7 @@ const historyEvents = <HistoryEvent>[
     'juin 2000',
     'Kisangani',
     'Guerre des Six Jours',
-    'Kisangani est le théâtre de combats meurtriers.',
+    "Du 5 au 10 juin 2000, les armées du Rwanda et de l'Ouganda, venues au Congo pendant la guerre, se battent entre elles dans la ville de Kisangani. Les obus tombent sur les maisons : des centaines d'habitants meurent et une partie de la ville est détruite.",
   ),
   HistoryEvent(
     2000.71,
@@ -973,7 +969,7 @@ const historyEvents = <HistoryEvent>[
     '17 janvier 2002',
     'Goma',
     'Éruption du Nyiragongo',
-    'La lave du volcan traverse la ville de Goma.',
+    "Le 17 janvier 2002, le volcan Nyiragongo, au-dessus de Goma, se réveille. Des rivières de lave coulent jusqu'au centre-ville et jusqu'au lac Kivu : maisons, rues et une partie de l'aéroport sont détruites. Des centaines de milliers d'habitants fuient.",
     volcano: true,
     photo: 'nyiragongo',
   ),
@@ -1025,7 +1021,7 @@ const historyEvents = <HistoryEvent>[
     '2003',
     'Kinshasa',
     'Naissance des FARDC',
-    'Pendant la transition, les forces armées sont réunies dans une seule armée : les FARDC.',
+    "Pendant la guerre, chaque camp avait ses soldats : l'armée de Kinshasa, ceux du RCD, ceux du MLC. Avec la paix, on les réunit dans une seule armée nationale : les Forces armées de la République démocratique du Congo, les FARDC.",
   ),
   HistoryEvent(
     2005.3,
@@ -1042,7 +1038,7 @@ const historyEvents = <HistoryEvent>[
     '2006',
     'Tout le pays',
     'Nouvelle Constitution, élections',
-    'Nouveau drapeau, nouvelle Constitution et premières élections pluralistes.',
+    "En février 2006, le pays adopte une nouvelle Constitution, votée par le peuple, et un nouveau drapeau bleu ciel à l'étoile jaune, traversé d'une bande rouge. Le 30 juillet, les Congolais votent : ce sont les premières élections libres, avec plusieurs partis, depuis plus de quarante ans.",
     photo: 'jkabila',
     big: true,
   ),
@@ -1065,7 +1061,7 @@ const historyEvents = <HistoryEvent>[
     '29 octobre 2006',
     'Tout le pays',
     'Kabila face à Bemba',
-    'Au second tour de la présidentielle, Joseph Kabila l\'emporte face à Jean-Pierre Bemba.',
+    "Le 29 octobre 2006, au second tour de la présidentielle, Joseph Kabila obtient environ 58 % des voix face à Jean-Pierre Bemba. Il devient président élu par le peuple. Les partisans des deux camps s'affrontent ensuite à Kinshasa.",
     photo: 'bemba',
   ),
   HistoryEvent(
@@ -1074,7 +1070,7 @@ const historyEvents = <HistoryEvent>[
     '16 décembre 2006',
     'Kinshasa',
     'Vital Kamerhe au perchoir',
-    'Vital Kamerhe est élu président de l\'Assemblée nationale. Il la dirige jusqu\'en 2009.',
+    "Le « perchoir », c'est le siège du président de l'Assemblée nationale, là où se réunissent les députés. En décembre 2006, Vital Kamerhe, venu du Sud-Kivu, est élu à ce poste. Il le garde jusqu'en 2009.",
     photo: 'kamerhe',
   ),
   HistoryEvent(
@@ -1083,7 +1079,7 @@ const historyEvents = <HistoryEvent>[
     '30 décembre 2006',
     'Kinshasa',
     'Antoine Gizenga, Premier ministre',
-    'Compagnon de Lumumba, Antoine Gizenga dirige le gouvernement jusqu\'en septembre 2008.',
+    "Antoine Gizenga, ancien compagnon de Patrice Lumumba et chef du PALU, devient Premier ministre à 81 ans : il dirige le gouvernement jusqu'en septembre 2008.",
     photo: 'gizenga',
   ),
   HistoryEvent(
@@ -1092,7 +1088,7 @@ const historyEvents = <HistoryEvent>[
     '2007 – 2008',
     'Bas-Congo',
     'Bundu dia Kongo',
-    'Des affrontements entre la police et le mouvement Bundu dia Kongo font de nombreuses victimes au Bas-Congo.',
+    "En 2007 et 2008, au Bas-Congo, le mouvement politique et religieux Bundu dia Kongo réclame plus de pouvoir pour le peuple kongo. Des affrontements avec la police font de nombreuses victimes.",
   ),
   HistoryEvent(
     2008.29,
@@ -1149,7 +1145,7 @@ const historyEvents = <HistoryEvent>[
     '30 juin 2010',
     'Kinshasa',
     'Cinquantenaire',
-    'Le pays fête ses 50 ans d\'indépendance.',
+    "Le 30 juin 2010, le Congo fête ses 50 ans d'indépendance. Un grand défilé passe sur le boulevard Triomphal, à Kinshasa, devant de nombreux invités venus du monde entier, dont le roi des Belges, Albert II.",
   ),
   HistoryEvent(
     2010.51,
@@ -1157,7 +1153,7 @@ const historyEvents = <HistoryEvent>[
     '1er juillet 2010',
     'Kinshasa',
     'La MONUC devient la MONUSCO',
-    'La mission de l\'ONU change de nom et de mandat : stabiliser le pays.',
+    "Le 1er juillet 2010, la mission de l'ONU prend un nouveau nom : la MONUSCO, la mission pour la stabilisation du Congo. Ses Casques bleus doivent surtout protéger les habitants de l'Est, encore attaqués par des groupes armés.",
   ),
   HistoryEvent(
     2010.96,
@@ -1178,7 +1174,7 @@ const historyEvents = <HistoryEvent>[
     '8 juillet 2011',
     'Kinshasa',
     'Fin de Hewa Bora',
-    'Hewa Bora Airways cesse ses vols. Son certificat est suspendu le 16 juillet 2011.',
+    "Le 8 juillet 2011, un Boeing 727 de Hewa Bora s'écrase en atterrissant sous l'orage à Kisangani : plus de 70 morts. Après plusieurs accidents, les autorités suspendent son certificat le 16 juillet : la compagnie ne vole plus.",
     photo: 'hewabora',
   ),
   HistoryEvent(
@@ -1187,7 +1183,7 @@ const historyEvents = <HistoryEvent>[
     '28 novembre 2011',
     'Tout le pays',
     'Élections de 2011',
-    'Joseph Kabila est déclaré réélu ; Étienne Tshisekedi conteste les résultats. Vital Kamerhe est aussi candidat.',
+    "Le 28 novembre 2011, les Congolais votent pour leur président et leurs députés. Joseph Kabila est déclaré réélu avec environ 49 % des voix. Étienne Tshisekedi, arrivé deuxième, refuse les résultats et se proclame lui aussi président. Vital Kamerhe est aussi candidat.",
     photo: 'etienne',
   ),
   HistoryEvent(
@@ -1255,7 +1251,7 @@ const historyEvents = <HistoryEvent>[
     '20 octobre 2015',
     'Kinshasa',
     'Congo Airways décolle',
-    'Premier vol de Congo Airways, avec deux Airbus A320.',
+    "Le 20 octobre 2015, la nouvelle compagnie nationale, Congo Airways, fait son premier vol avec deux Airbus A320. Elle relie Kinshasa aux grandes villes du pays.",
   ),
   HistoryEvent(
     2016.1,
@@ -1287,7 +1283,7 @@ const historyEvents = <HistoryEvent>[
     'août 2016 – 2017',
     'Kasaï',
     'Kamuina Nsapu',
-    'Après la mort du chef coutumier Kamuina Nsapu, des violences touchent le Kasaï jusqu\'en 2017.',
+    "En août 2016, au Kasaï, le chef coutumier Kamuina Nsapu, qui s'opposait au pouvoir, est tué par la police. Ses partisans, souvent très jeunes, prennent les armes, et l'armée réplique. Jusqu'en 2017, il y a des milliers de morts et plus d'un million de personnes doivent fuir leur maison.",
   ),
   HistoryEvent(
     2016.72,
@@ -1320,7 +1316,7 @@ const historyEvents = <HistoryEvent>[
     'décembre 2017 – 2018',
     'Kinshasa',
     'Marches du CLC',
-    'Les laïcs catholiques marchent pour des élections.',
+    "Fin 2017 et début 2018, le Comité laïc de coordination, des catholiques qui ne sont pas prêtres, organise des marches à la sortie des messes. Ils demandent des élections, que Joseph Kabila ne se représente pas, et le respect de l'accord de la Saint-Sylvestre. Des fidèles sont tués par les forces de l'ordre.",
   ),
   HistoryEvent(
     2018.6,
@@ -1328,7 +1324,7 @@ const historyEvents = <HistoryEvent>[
     '2018 – 2020',
     'Beni, Butembo',
     'Ebola au Nord-Kivu',
-    'Une des plus graves épidémies d\'Ebola de l\'histoire.',
+    "D'août 2018 à juin 2020, Ebola frappe le Nord-Kivu et l'Ituri, autour de Beni et de Butembo : près de 2 300 personnes meurent. C'est l'une des plus graves épidémies d'Ebola du monde. Un nouveau vaccin aide à la vaincre.",
   ),
   HistoryEvent(
     2018.76,
@@ -1336,7 +1332,7 @@ const historyEvents = <HistoryEvent>[
     '5 octobre 2018',
     'Bukavu (Panzi)',
     'Nobel de la paix',
-    'Le Dr Denis Mukwege, « l\'homme qui répare les femmes » à l\'hôpital de Panzi, reçoit le prix Nobel de la paix.',
+    "Le 5 octobre 2018, le Dr Denis Mukwege, né à Bukavu en 1955, reçoit le prix Nobel de la paix. À l'hôpital de Panzi, il soigne depuis des années des milliers de femmes blessées pendant les guerres de l'Est : on l'appelle « l'homme qui répare les femmes ».",
     photo: 'mukwege',
   ),
   HistoryEvent(
@@ -1376,7 +1372,7 @@ const historyEvents = <HistoryEvent>[
     '24 janvier 2019',
     'Kinshasa',
     'Passation pacifique',
-    'Félix Tshisekedi prête serment et Joseph Kabila lui passe le pouvoir : une première.',
+    "Le 24 janvier 2019, Félix Tshisekedi, fils d'Étienne Tshisekedi, prête serment au Palais de la Nation. Joseph Kabila lui remet le pouvoir : pour la première fois depuis l'indépendance, un président sortant passe la main sans guerre ni coup d'État.",
     photo: 'serment2019',
     photo2: 'passation',
     big: true,
@@ -1387,7 +1383,7 @@ const historyEvents = <HistoryEvent>[
     'mars 2020',
     'Tout le pays',
     'Covid-19',
-    'Confinement, masques, frontières fermées : le monde entier s\'arrête.',
+    "En mars 2020, le coronavirus arrive au Congo. Écoles fermées, masques, lavage des mains, frontières fermées : à Kinshasa, la commune de la Gombe est même mise en confinement. Dans le monde entier, la vie s'arrête pendant des mois.",
   ),
   HistoryEvent(
     2020.83,
@@ -1415,7 +1411,7 @@ const historyEvents = <HistoryEvent>[
     '22 mai 2021',
     'Goma',
     'Le Nyiragongo se réveille',
-    'Nouvelle éruption du volcan au-dessus de Goma.',
+    "Le soir du 22 mai 2021, le Nyiragongo se réveille de nouveau. La lave s'arrête aux portes de Goma, mais elle détruit des villages et des maisons ; des milliers de familles fuient vers Sake et vers le Rwanda.",
     volcano: true,
     photo: 'nyiragongo',
   ),
@@ -1435,7 +1431,7 @@ const historyEvents = <HistoryEvent>[
     'juin 2022',
     'Kinshasa',
     'Lumumba rentre au pays',
-    'La relique de Patrice Lumumba est rendue à sa famille.',
+    "En juin 2022, la Belgique rend à sa famille une dent de Patrice Lumumba, la seule trace de son corps, gardée par un policier belge après son assassinat en 1961. Son cercueil fait le tour du pays, de son village d'Onalua jusqu'à Kinshasa, où il repose désormais dans un mausolée.",
     photo: 'lumumba',
   ),
   HistoryEvent(
@@ -1469,7 +1465,7 @@ const historyEvents = <HistoryEvent>[
     'décembre 2023',
     'Tout le pays',
     'Élections générales',
-    'Félix Tshisekedi est réélu.',
+    "Le 20 décembre 2023, les Congolais votent pour leur président, leurs députés et leurs conseillers. Félix Tshisekedi est réélu avec environ 73 % des voix, devant Moïse Katumbi et Martin Fayulu.",
   ),
   HistoryEvent(
     2024.0,
@@ -1499,7 +1495,7 @@ const historyEvents = <HistoryEvent>[
     'février 2024',
     'Côte d\'Ivoire',
     'Demi-finale de la CAN',
-    'Les Léopards atteignent le dernier carré.',
+    "À la CAN 2024, en Côte d'Ivoire, les Léopards éliminent l'Égypte puis la Guinée et arrivent en demi-finale. Avant le match, les joueurs mettent une main sur la bouche et deux doigts sur la tempe pour dire au monde la souffrance de l'Est. Ils perdent 1-0 contre la Côte d'Ivoire.",
   ),
   HistoryEvent(
     2024.25,
@@ -1531,7 +1527,7 @@ const historyEvents = <HistoryEvent>[
     'mai 2024',
     'Kinshasa',
     'Kamerhe retrouve le perchoir',
-    'Vital Kamerhe préside de nouveau l\'Assemblée nationale, jusqu\'en septembre 2025.',
+    "En mai 2024, Vital Kamerhe est élu de nouveau président de l'Assemblée nationale, le « perchoir ». Il dirige les députés jusqu'en septembre 2025.",
     photo: 'kamerhe',
   ),
   HistoryEvent(
@@ -1540,7 +1536,7 @@ const historyEvents = <HistoryEvent>[
     '2024',
     'Kinshasa',
     'Bemba aux Transports',
-    'Jean-Pierre Bemba devient vice-Premier ministre chargé des Transports.',
+    "Ancien vice-président et chef du MLC, Jean-Pierre Bemba devient vice-Premier ministre chargé des Transports : les routes, les trains, les bateaux et les avions du pays.",
     photo: 'bemba',
   ),
   HistoryEvent(
@@ -1573,7 +1569,7 @@ const historyEvents = <HistoryEvent>[
     '1er décembre 2024',
     'Kinshasa',
     'Air Congo renaît',
-    'La nouvelle Air Congo commence ses vols, avec Ethiopian Airlines.',
+    "Le 1er décembre 2024, la nouvelle Air Congo fait ses premiers vols, avec l'aide d'Ethiopian Airlines, une grande compagnie africaine. Elle relie Kinshasa aux grandes villes du pays.",
   ),
   HistoryEvent(
     2025.08,
@@ -1581,7 +1577,7 @@ const historyEvents = <HistoryEvent>[
     'janvier – février 2025',
     'Goma, Bukavu',
     'Goma et Bukavu tombent',
-    'Le M23 prend Goma, puis Bukavu.',
+    "Fin janvier 2025, les rebelles du M23 et de l'AFC, soutenus par le Rwanda selon les experts de l'ONU, entrent dans Goma. Mi-février, ils prennent aussi Bukavu. Des milliers de personnes meurent et des centaines de milliers fuient.",
     war: true,
   ),
   HistoryEvent(
@@ -1590,7 +1586,7 @@ const historyEvents = <HistoryEvent>[
     '21 avril 2025',
     'Rome',
     'Mort du pape François',
-    'Le pape qui était venu à Kinshasa s\'éteint.',
+    "Le 21 avril 2025, le pape François meurt à Rome, à 88 ans. Deux ans plus tôt, il était venu à Kinshasa et avait demandé au monde de laisser l'Afrique et le Congo en paix.",
   ),
   HistoryEvent(
     2025.67,
@@ -1622,7 +1618,7 @@ const historyEvents = <HistoryEvent>[
     '20 février 2026',
     'Kinshasa',
     'Air Congo s\'envole loin',
-    'Air Congo annonce Cotonou, Douala, Johannesburg et Kampala.',
+    "Air Congo annonce ses premières lignes vers d'autres pays d'Afrique : Cotonou au Bénin, Douala au Cameroun, Johannesburg en Afrique du Sud et Kampala en Ouganda.",
   ),
   HistoryEvent(
     2026.16,

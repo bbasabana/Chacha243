@@ -263,10 +263,19 @@ class RadioCall {
 
 /// Une étape : l'avion s'arrête, on lit une seule fois, puis on repart.
 /// L'échange des billets : ce que le pilote avait en francs, et ce qu'il a maintenant en zaïres.
+/// Un changement de monnaie : le montant passe de l'ancienne à la nouvelle, sous les yeux du joueur.
 class MoneySwap {
-  const MoneySwap(this.before, this.after);
+  const MoneySwap(this.before, this.after, {this.from = 'F', this.to = 'Z'});
 
   final int before, after;
+  final String from, to;
+
+  String get title => from == 'F' ? 'TES FRANCS DEVIENNENT DES ZAÏRES' : 'TES ZAÏRES DEVIENNENT DES FRANCS CONGOLAIS';
+
+  /// La règle de l'échange : celle du jeu, et la vraie quand elle n'est pas la même.
+  String get rate => from == 'F'
+      ? '1 zaïre = 1 000 francs · avant : ${ChachaGame._fmt(before)} F'
+      : 'Dans le jeu : 2 NZ = 1 FC · en 1998 : 1 franc = 100 000 nouveaux zaïres';
 }
 
 class StagePause {
@@ -1876,7 +1885,7 @@ class ChachaGame extends FlameGame {
 
   /// Le temps de lire une fiche : environ quatre mots par seconde, jamais moins de 6 secondes, au plus 13.
   /// Une image et un nom : on la voit sans quitter l'avion des yeux.
-  double _readTime(HistoryEvent e) => (e.text.split(' ').length / 3.6 + 2.5).clamp(7.0, 13.0).toDouble();
+  double _readTime(HistoryEvent e) => (e.text.split(' ').length / 3.6 + 2.5).clamp(7.0, 16.0).toDouble();
 
   void _loseLife([String why = 'Touché en vol']) {
     if (invulnerable > 0 || phase != FlightPhase.cruising || _finaleT >= 0) return;
@@ -6299,7 +6308,11 @@ class ChachaGame extends FlameGame {
   /// L'argent du jeu ne change pas ; l'écran le montre dans la monnaie de l'époque.
   /// En francs, 1 du jeu = 100 F ; en 1967, 1 zaïre vaut 1 000 francs : 1 du jeu = 0,1 Z.
   static double cashScale = 100;
-  static double scaleFor(String cur) => cur == 'F' ? 100 : 0.1;
+  static double scaleFor(String cur) => switch (cur) {
+    'F' => 100,
+    'FC' => 0.05,
+    _ => 0.1,
+  };
   static String _cash(int v) => _fmt((v * cashScale).round());
 
   static String _fmt(int v) {
@@ -6359,8 +6372,14 @@ class ChachaGame extends FlameGame {
     final cur = currencyAt(year);
     if (cur != _lastCurrency) {
       // Les francs deviennent des zaïres : l'écran montre l'échange, montant contre montant.
-      if (_lastCurrency == 'F' && cur == 'Z') {
-        moneySwap.value = MoneySwap((money * cashScale).round(), (money * scaleFor(cur)).round());
+      // Puis, en 1998, les zaïres deviennent des francs congolais.
+      if ((_lastCurrency == 'F' && cur == 'Z') || cur == 'FC') {
+        moneySwap.value = MoneySwap(
+          (money * cashScale).round(),
+          (money * scaleFor(cur)).round(),
+          from: _lastCurrency,
+          to: cur,
+        );
       }
       _lastCurrency = cur;
       cashScale = scaleFor(cur);

@@ -1536,8 +1536,10 @@ class _StoryCardView extends StatelessWidget {
       EventKind.memory => ('RECUEILLEMENT', Colors.white),
     };
     final tag = e.tag ?? card.label ?? (card.caught ? label : 'MÉDAILLON MANQUÉ');
+    // Une longue explication : la fiche s'élargit au lieu de grandir vers le bas.
+    final long = e.text.length > 180;
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 280),
+      constraints: BoxConstraints(maxWidth: long ? 400 : 300),
       child: Glass(
         tint: const Color(0x4D001433),
         padding: const EdgeInsets.fromLTRB(14, 9, 14, 11),
@@ -1589,18 +1591,21 @@ class _StoryCardView extends StatelessWidget {
                         e.title,
                         style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900),
                       ),
-                      // Une ligne pour comprendre ; elle remplace la ligne de la chanson, pour garder la fiche petite.
-                      // Toujours une ligne pour comprendre : le résumé, sinon la première phrase du texte.
+                      // Toute l'explication, pour que les enfants comprennent ce qui s'est passé (jamais le nom du son).
                       Padding(
-                        padding: const EdgeInsets.only(top: 3),
+                        padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          e.line,
-                          maxLines: 3,
+                          e.text,
+                          maxLines: 9,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12, height: 1.25),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.92),
+                            fontSize: long ? 11.5 : 12.5,
+                            height: 1.3,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
-                      if (e.song != null && e.brief == null) _SongLine(songKey: e.song!),
                     ],
                   ),
                 ),
@@ -3383,31 +3388,6 @@ class _SlidesState extends State<_Slides> {
     ),
     child: _Thumb(key: ValueKey(_i), photo: widget.photos[_i]),
   );
-}
-
-/// « ♪ titre — artiste », seulement quand le fichier licencié est dans le jeu.
-class _SongLine extends StatelessWidget {
-  const _SongLine({required this.songKey});
-
-  final String songKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final song = momentSongs[songKey];
-    if (song == null) return const SizedBox.shrink();
-    return FutureBuilder(
-      future: Music.instance.isAvailable(songKey),
-      builder: (_, snap) => snap.data != true
-          ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                '♪ ${song.title} — ${song.artist}',
-                style: const TextStyle(color: ChachaColors.yellow, fontSize: 12, fontWeight: FontWeight.w700),
-              ),
-            ),
-    );
-  }
 }
 
 /// La fiche de l'avion : nom, constructeur, places, passagers à bord, compagnie.

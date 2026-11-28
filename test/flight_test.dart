@@ -811,7 +811,7 @@ void main() {
       final e = g.card.value?.event;
       if (e == null) return;
       add(e.title);
-      expect(e.brief ?? e.song, isNotNull, reason: '${e.title} : une petite description sous le titre');
+      expect(e.text.length, greaterThan(100), reason: '${e.title} : une vraie explication sous le titre');
     });
     g.banner.addListener(() {
       final b = g.banner.value;

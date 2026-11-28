@@ -937,8 +937,8 @@ class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProvider
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'TES FRANCS DEVIENNENT DES ZAÏRES',
+                    Text(
+                      swap.title,
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 11,
@@ -950,13 +950,13 @@ class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProvider
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _bill('F', const Color(0xFF7A5A2E), 1 - melt),
+                        _bill(swap.from, const Color(0xFF7A5A2E), 1 - melt),
                         const SizedBox(width: 10),
                         Transform(
                           alignment: Alignment.center,
                           transform: Matrix4.identity()..rotateX(flip * 1.2),
                           child: Text(
-                            '${_fmt(shown)} ${zaire ? 'Z' : 'F'}',
+                            '${_fmt(shown)} ${zaire ? swap.to : swap.from}',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 24,
@@ -967,14 +967,14 @@ class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProvider
                           ),
                         ),
                         const SizedBox(width: 10),
-                        _bill('Z', const Color(0xFF1E7A3C), melt),
+                        _bill(swap.to, swap.to == 'FC' ? const Color(0xFF1F6FB8) : const Color(0xFF1E7A3C), melt),
                       ],
                     ),
                     const SizedBox(height: 5),
                     Opacity(
                       opacity: _step(2.3, 0.6),
                       child: Text(
-                        '1 zaïre = 1 000 francs · avant : ${_fmt(swap.before)} F',
+                        swap.rate,
                         style: const TextStyle(color: Color(0xFFFFF4CC), fontSize: 12, fontWeight: FontWeight.w800),
                       ),
                     ),
