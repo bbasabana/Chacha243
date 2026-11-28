@@ -632,6 +632,44 @@ class Scenery {
           stops: [0, 0.22, 0.5, 0.78, 1],
         ).createShader(water),
     );
+    // L'ombre de la forêt sur l'eau, le long de la rive nord : l'eau y est plus sombre.
+    c.drawRect(
+      Rect.fromLTWH(0, top - bank * 0.1, s.width, bank * 1.4),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x77122A1A), Color(0x00122A1A)],
+        ).createShader(Rect.fromLTWH(0, top - bank * 0.1, s.width, bank * 1.4)),
+    );
+    // Les petites vagues : des arcs clairs et sombres qui montent et descendent, plus grands près de nous.
+    for (var i = 0; i < 40; i++) {
+      final depth = ((i * 37) % 100) / 100.0;
+      final y = top + water.height * (0.1 + depth * 0.85);
+      final w = (8 + depth * 22) * unit;
+      final x = ((i * 173.0 * unit) - flow * (0.6 + depth * 0.5)) % (s.width + 80) - 40;
+      final lift = math.sin(t * 2.4 + i * 0.9) * 1.2 * unit;
+      c.drawArc(
+        Rect.fromCenter(center: Offset(x, y + lift), width: w, height: w * 0.28),
+        math.pi * 1.1,
+        math.pi * 0.8,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (0.8 + depth) * unit
+          ..color = Color.fromRGBO(255, 255, 255, 0.16 + depth * 0.12),
+      );
+      c.drawArc(
+        Rect.fromCenter(center: Offset(x + w * 0.1, y + lift + w * 0.12), width: w, height: w * 0.28),
+        math.pi * 0.1,
+        math.pi * 0.8,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (0.6 + depth * 0.8) * unit
+          ..color = Color.fromRGBO(40, 44, 36, 0.12 + depth * 0.1),
+      );
+    }
     // Un reflet de soleil qui danse sur l'eau.
     for (var i = 0; i < 46; i++) {
       final x = ((i * 97.0 * unit) - flow * 0.8) % (s.width + 60) - 30;
@@ -734,7 +772,15 @@ class Scenery {
         ..close(),
       Paint()..color = const Color(0x332A2018),
     );
-    c.drawPath(hull, Paint()..color = const Color(0xFF2B2622));
+    c.drawPath(
+      hull,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF5A4636), Color(0xFF2B2622), Color(0xFF171310)],
+        ).createShader(hull.getBounds()),
+    );
     // Les motifs peints sur la coque : des taches mauves et blanches.
     c.save();
     c.clipPath(hull);
@@ -828,84 +874,272 @@ class Scenery {
     );
   }
 
-  /// Un bateau du fleuve Congo : le pousseur à deux ponts, sa timonerie et sa cheminée qui fume,
-  /// devant lui une barge chargée de bâches, de sacs et de passagers.
+  /// Un bateau du fleuve Congo, en relief : le pousseur à deux ponts (coque éclairée par-dessus, bastingages,
+  /// vitres qui reflètent le ciel, timonerie, cheminée qui fume), et devant lui la barge chargée de bâches,
+  /// de sacs et de passagers. Son reflet tremble dans l'eau, la vague d'étrave s'ouvre devant.
   static void riverBoat(Canvas c, Offset at, double u, double t) {
     final x = at.dx, y = at.dy;
-    // Le sillage blanc derrière.
+    final bob = math.sin(t * 1.6) * 0.6 * u;
+    final bx = x + 72 * u;
+    // Le reflet : une ombre bleutée, étirée et tremblante sous tout le convoi.
+    for (var k = 0; k < 6; k++) {
+      final yy = y + (5 + k * 3.2) * u;
+      final wob = math.sin(t * 3 + k * 1.3) * 2 * u;
+      c.drawRect(
+        Rect.fromLTWH(x + wob, yy, (190 - k * 6) * u, 2.2 * u),
+        Paint()..color = Color.fromRGBO(30, 40, 52, 0.22 - k * 0.03),
+      );
+    }
+    // Le sillage : deux longues traînées d'écume qui s'ouvrent derrière, et le remous des hélices.
+    final foam = Paint()..color = const Color(0x55FFFFFF);
     c.drawPath(
       Path()
-        ..moveTo(x, y + 2 * u)
-        ..lineTo(x - 140 * u, y - 4 * u)
-        ..lineTo(x - 140 * u, y + 14 * u)
+        ..moveTo(x + 2 * u, y + 1 * u)
+        ..quadraticBezierTo(x - 70 * u, y - 4 * u, x - 170 * u, y - 7 * u)
+        ..lineTo(x - 170 * u, y - 5 * u)
+        ..quadraticBezierTo(x - 70 * u, y - 1 * u, x + 2 * u, y + 3 * u)
         ..close(),
-      Paint()..color = const Color(0x2EFFFFFF),
+      foam,
     );
-    // Le pousseur : une coque bleue, deux ponts blancs aux fenêtres sombres.
-    final hull = Path()
-      ..moveTo(x, y - 8 * u)
-      ..lineTo(x + 70 * u, y - 8 * u)
-      ..lineTo(x + 70 * u, y + 4 * u)
-      ..lineTo(x + 6 * u, y + 4 * u)
+    c.drawPath(
+      Path()
+        ..moveTo(x + 2 * u, y + 4 * u)
+        ..quadraticBezierTo(x - 70 * u, y + 10 * u, x - 170 * u, y + 17 * u)
+        ..lineTo(x - 170 * u, y + 15 * u)
+        ..quadraticBezierTo(x - 70 * u, y + 7 * u, x + 2 * u, y + 2 * u)
+        ..close(),
+      foam,
+    );
+    for (var k = 0; k < 5; k++) {
+      final age = (t * 0.9 + k / 5) % 1;
+      c.drawOval(
+        Rect.fromCenter(
+          center: Offset(x - age * 40 * u, y + 2 * u),
+          width: (6 + age * 16) * u,
+          height: (2 + age * 3) * u,
+        ),
+        Paint()..color = Color.fromRGBO(255, 255, 255, 0.5 * (1 - age)),
+      );
+    }
+
+    c.save();
+    c.translate(0, bob);
+    // ---- La barge, devant : coque d'acier rouillée, plat-bord, puis le chargement.
+    final barge = Path()
+      ..moveTo(bx, y - 7 * u)
+      ..lineTo(bx + 118 * u, y - 7 * u)
+      ..quadraticBezierTo(bx + 126 * u, y - 4 * u, bx + 116 * u, y + 4 * u)
+      ..lineTo(bx, y + 4 * u)
       ..close();
-    c.drawPath(hull, Paint()..color = const Color(0xFF1F4E7A));
-    c.drawRect(Rect.fromLTWH(x, y - 9.5 * u, 70 * u, 1.6 * u), Paint()..color = const Color(0xFF8E3A2A));
-    final white = Paint()..color = const Color(0xFFECEDEA);
-    final glass = Paint()..color = const Color(0xFF2B3440);
-    c.drawRect(Rect.fromLTWH(x + 6 * u, y - 21 * u, 60 * u, 12 * u), white);
-    c.drawRect(Rect.fromLTWH(x + 14 * u, y - 31 * u, 42 * u, 10 * u), white);
+    c.drawPath(
+      barge,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF8A6A50), Color(0xFF5A4436), Color(0xFF33261E)],
+        ).createShader(barge.getBounds()),
+    );
+    // Les traînées de rouille et la ligne de flottaison.
     for (var k = 0; k < 9; k++) {
-      c.drawRect(Rect.fromLTWH(x + 9 * u + k * 6.4 * u, y - 18 * u, 4 * u, 4 * u), glass);
+      c.drawRect(
+        Rect.fromLTWH(bx + 6 * u + k * 12.5 * u, y - 5 * u, 1.4 * u, (4 + k % 3 * 2) * u),
+        Paint()..color = const Color(0x55A0522D),
+      );
+    }
+    c.drawRect(Rect.fromLTWH(bx, y - 8 * u, 118 * u, 1.5 * u), Paint()..color = const Color(0xFF2A2420));
+    c.drawRect(Rect.fromLTWH(bx, y + 2.6 * u, 116 * u, 1.4 * u), Paint()..color = const Color(0xFF7A2A20));
+    // Le chargement : bâches de couleur en relief, sacs de manioc, bidons jaunes.
+    const tarps = [Color(0xFF2F6DB5), Color(0xFFE08A2E), Color(0xFFD8C14A), Color(0xFF8E2F2F), Color(0xFF3E8E5A)];
+    for (var k = 0; k < 6; k++) {
+      final w = (14 + (k * 5) % 7) * u;
+      final h = (7 + (k * 3) % 6) * u;
+      final r = Rect.fromLTWH(bx + 4 * u + k * 18 * u, y - 8 * u - h, w, h);
+      final base = tarps[k % tarps.length];
+      c.drawRRect(
+        RRect.fromRectAndCorners(r, topLeft: Radius.circular(4 * u), topRight: Radius.circular(4 * u)),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color.lerp(base, Colors.white, 0.3)!, base, Color.lerp(base, Colors.black, 0.35)!],
+          ).createShader(r),
+      );
+      // Les cordes qui tiennent la bâche.
+      c.drawLine(
+        Offset(r.left + w * 0.5, r.top + 1 * u),
+        Offset(r.left + w * 0.5, r.bottom),
+        Paint()
+          ..color = const Color(0x55000000)
+          ..strokeWidth = 0.6 * u,
+      );
     }
     for (var k = 0; k < 5; k++) {
-      c.drawRect(Rect.fromLTWH(x + 18 * u + k * 7.4 * u, y - 28 * u, 5 * u, 4 * u), glass);
+      c.drawOval(
+        Rect.fromLTWH(bx + 10 * u + k * 22 * u, y - 13 * u, 7 * u, 5 * u),
+        Paint()..color = const Color(0xFFD9C9A0),
+      );
+      c.drawRect(
+        Rect.fromLTWH(bx + 18 * u + k * 22 * u, y - 13 * u, 3 * u, 5 * u),
+        Paint()..color = const Color(0xFFE8C52E),
+      );
     }
-    // La timonerie, en haut, et le petit drapeau du pays.
-    c.drawRect(Rect.fromLTWH(x + 26 * u, y - 39 * u, 18 * u, 8 * u), white);
-    c.drawRect(Rect.fromLTWH(x + 28 * u, y - 37 * u, 14 * u, 3.5 * u), glass);
+    // Les passagers sur la barge : assis ou debout, chemises de couleur, un parasol.
+    const shirts = [Color(0xFFF2F2F2), Color(0xFFCE1021), Color(0xFF2F6DB5), Color(0xFFE0A100), Color(0xFF3E8E5A)];
+    for (var k = 0; k < 8; k++) {
+      final px = bx + 9 * u + k * 13.5 * u;
+      final stand = k % 3 == 0;
+      final top = y - (stand ? 25 : 20) * u - (k % 2) * 1.5 * u;
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(px - 1.6 * u, top + 3 * u, 3.2 * u, (stand ? 7 : 5) * u),
+          Radius.circular(1.2 * u),
+        ),
+        Paint()..color = shirts[k % shirts.length],
+      );
+      c.drawCircle(Offset(px, top + 1.6 * u), 1.6 * u, Paint()..color = const Color(0xFF3A2416));
+    }
+    final shade = Offset(bx + 64 * u, y - 30 * u);
+    c.drawArc(
+      Rect.fromCenter(center: shade, width: 16 * u, height: 8 * u),
+      math.pi,
+      math.pi,
+      true,
+      Paint()..color = const Color(0xFFCE1021),
+    );
     c.drawLine(
-      Offset(x + 40 * u, y - 39 * u),
-      Offset(x + 40 * u, y - 50 * u),
+      shade,
+      shade + Offset(0, 12 * u),
+      Paint()
+        ..color = const Color(0xFF333333)
+        ..strokeWidth = 0.7 * u,
+    );
+    // La vague d'étrave qui s'ouvre devant la barge.
+    c.drawPath(
+      Path()
+        ..moveTo(bx + 112 * u, y + 4 * u)
+        ..quadraticBezierTo(bx + 128 * u, y + 1 * u, bx + 134 * u, y + 5 * u)
+        ..quadraticBezierTo(bx + 124 * u, y + 6 * u, bx + 112 * u, y + 5 * u)
+        ..close(),
+      Paint()..color = const Color(0xAAFFFFFF),
+    );
+
+    // ---- Le pousseur : coque bleue éclairée, deux ponts blancs, bastingages.
+    final hull = Path()
+      ..moveTo(x, y - 9 * u)
+      ..lineTo(x + 71 * u, y - 9 * u)
+      ..lineTo(x + 71 * u, y + 4 * u)
+      ..lineTo(x + 7 * u, y + 4 * u)
+      ..quadraticBezierTo(x + 1 * u, y + 1 * u, x, y - 9 * u)
+      ..close();
+    c.drawPath(
+      hull,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF3F7DB5), Color(0xFF1F4E7A), Color(0xFF10283F)],
+        ).createShader(hull.getBounds()),
+    );
+    c.drawRect(Rect.fromLTWH(x, y - 10.5 * u, 71 * u, 1.8 * u), Paint()..color = const Color(0xFFB54A32));
+    c.drawRect(Rect.fromLTWH(x + 3 * u, y + 2.4 * u, 68 * u, 1.4 * u), Paint()..color = const Color(0xFF7A2A20));
+    // Des pneus pendus le long de la coque, comme pare-chocs.
+    for (var k = 0; k < 4; k++) {
+      c.drawCircle(
+        Offset(x + 14 * u + k * 15 * u, y - 4 * u),
+        2.2 * u,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4 * u
+          ..color = const Color(0xFF15171A),
+      );
+    }
+    Paint deck(Rect r) => Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFFFFFFF), Color(0xFFE4E6E2), Color(0xFFB8BCB6)],
+      ).createShader(r);
+    final glass = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF9CC6E4), Color(0xFF34506A), Color(0xFF1C2A38)],
+      ).createShader(Rect.fromLTWH(x, y - 40 * u, 70 * u, 30 * u));
+    final lower = Rect.fromLTWH(x + 6 * u, y - 22 * u, 61 * u, 12 * u);
+    final upper = Rect.fromLTWH(x + 14 * u, y - 32 * u, 43 * u, 10 * u);
+    c.drawRect(lower, deck(lower));
+    c.drawRect(upper, deck(upper));
+    // L'ombre du pont supérieur sur le pont du bas.
+    c.drawRect(Rect.fromLTWH(x + 6 * u, y - 22 * u, 61 * u, 1.6 * u), Paint()..color = const Color(0x33000000));
+    for (var k = 0; k < 9; k++) {
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x + 9 * u + k * 6.4 * u, y - 19 * u, 4 * u, 4.4 * u),
+          Radius.circular(0.8 * u),
+        ),
+        glass,
+      );
+    }
+    for (var k = 0; k < 5; k++) {
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x + 18 * u + k * 7.4 * u, y - 29 * u, 5 * u, 4 * u),
+          Radius.circular(0.8 * u),
+        ),
+        glass,
+      );
+    }
+    // Les bastingages : une main courante et ses barreaux.
+    final rail = Paint()
+      ..color = const Color(0xFF6E7378)
+      ..strokeWidth = 0.6 * u;
+    for (final (y0, x0, x1) in [(y - 22 * u, x + 6 * u, x + 67 * u), (y - 32 * u, x + 14 * u, x + 57 * u)]) {
+      c.drawLine(Offset(x0, y0 - 2.6 * u), Offset(x1, y0 - 2.6 * u), rail);
+      for (var xx = x0; xx <= x1; xx += 3.2 * u) {
+        c.drawLine(Offset(xx, y0 - 2.6 * u), Offset(xx, y0), rail);
+      }
+    }
+    // La timonerie, en haut, et le drapeau du pays qui flotte.
+    final bridge = Rect.fromLTWH(x + 26 * u, y - 41 * u, 18 * u, 9 * u);
+    c.drawRect(bridge, deck(bridge));
+    c.drawRect(Rect.fromLTWH(x + 27.5 * u, y - 39 * u, 15 * u, 3.8 * u), glass);
+    c.drawRect(Rect.fromLTWH(x + 25 * u, y - 42 * u, 20 * u, 1.4 * u), Paint()..color = const Color(0xFF2B2F33));
+    c.drawLine(
+      Offset(x + 41 * u, y - 42 * u),
+      Offset(x + 41 * u, y - 53 * u),
       Paint()
         ..color = const Color(0xFF333333)
         ..strokeWidth = 0.8 * u,
     );
-    c.drawRect(Rect.fromLTWH(x + 40 * u, y - 50 * u, 8 * u, 5 * u), Paint()..color = ChachaColors.sky);
-    c.drawPath(FlagPainter.starPath(Offset(x + 42 * u, y - 48.6 * u), 1.2 * u), Paint()..color = ChachaColors.yellow);
-    // La cheminée et sa fumée qui s'en va derrière.
-    c.drawRect(Rect.fromLTWH(x + 12 * u, y - 40 * u, 6 * u, 10 * u), Paint()..color = const Color(0xFF222222));
-    for (var k = 0; k < 4; k++) {
-      final age = (t * 0.6 + k / 4) % 1;
-      c.drawCircle(
-        Offset(x + 15 * u - age * 50 * u, y - 44 * u - age * 14 * u),
-        (3 + age * 7) * u,
-        Paint()..color = Color.fromRGBO(90, 90, 90, 0.35 * (1 - age)),
-      );
-    }
-    // La barge devant : coque rouillée, bâches de couleur, sacs, et des passagers assis.
-    final bx = x + 72 * u;
-    c.drawPath(
-      Path()
-        ..moveTo(bx, y - 6 * u)
-        ..lineTo(bx + 120 * u, y - 6 * u)
-        ..lineTo(bx + 112 * u, y + 4 * u)
-        ..lineTo(bx, y + 4 * u)
-        ..close(),
-      Paint()..color = const Color(0xFF5A4636),
+    final wave = math.sin(t * 5) * 0.8 * u;
+    final flag = Path()
+      ..moveTo(x + 41 * u, y - 53 * u)
+      ..quadraticBezierTo(x + 45 * u, y - 53 * u + wave, x + 49 * u, y - 53 * u)
+      ..lineTo(x + 49 * u, y - 48 * u)
+      ..quadraticBezierTo(x + 45 * u, y - 48 * u + wave, x + 41 * u, y - 48 * u)
+      ..close();
+    c.drawPath(flag, Paint()..color = ChachaColors.sky);
+    c.drawPath(FlagPainter.starPath(Offset(x + 43 * u, y - 51.6 * u), 1.2 * u), Paint()..color = ChachaColors.yellow);
+    // La cheminée cerclée de rouge, et sa fumée qui s'en va derrière.
+    final stack = Rect.fromLTWH(x + 12 * u, y - 42 * u, 6.5 * u, 10 * u);
+    c.drawRect(
+      stack,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF4A4A4A), Color(0xFF1E1E1E), Color(0xFF0E0E0E)],
+        ).createShader(stack),
     );
-    const tarps = [Color(0xFF2F6DB5), Color(0xFFE08A2E), Color(0xFFD8C14A), Color(0xFF8E2F2F), Color(0xFF3E8E5A)];
-    for (var k = 0; k < 7; k++) {
-      final w = (12 + (k * 5) % 8) * u;
-      final h = (6 + (k * 3) % 6) * u;
-      c.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(bx + 4 * u + k * 16 * u, y - 6 * u - h, w, h), Radius.circular(2 * u)),
-        Paint()..color = tarps[k % tarps.length],
+    c.drawRect(Rect.fromLTWH(x + 12 * u, y - 40 * u, 6.5 * u, 1.6 * u), Paint()..color = const Color(0xFFCE1021));
+    for (var k = 0; k < 5; k++) {
+      final age = (t * 0.55 + k / 5) % 1;
+      c.drawCircle(
+        Offset(x + 15 * u - age * 55 * u, y - 46 * u - age * 16 * u),
+        (3 + age * 8) * u,
+        Paint()..color = Color.fromRGBO(96, 96, 100, 0.32 * (1 - age)),
       );
     }
-    for (var k = 0; k < 10; k++) {
-      final px = bx + 8 * u + k * 11 * u;
-      c.drawCircle(Offset(px, y - 15 * u - (k % 3) * 2 * u), 1.6 * u, Paint()..color = const Color(0xFF2A1A10));
-    }
+    c.restore();
   }
 
   /// Un ballon de football qui tourne : il apporte un peu de kérosène et d'entretien.

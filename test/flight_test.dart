@@ -669,7 +669,7 @@ void main() {
       if (r?.offer != null && g.year >= 1974 && g.year < 1976) offers.add('${g.year.toStringAsFixed(2)} ${r!.french}');
     });
     var useful = 0;
-    for (var i = 0; i < 60 * 60 * 6 && g.year < 1976.3; i++) {
+    for (var i = 0; i < 60 * 60 * 10 && g.year < 1976.3; i++) {
       g.lives = 5;
       // Kérosène bas et avion abîmé : en temps normal, la tour proposerait une escale.
       g.fuel = 30;
@@ -859,6 +859,7 @@ void main() {
 
     g.card.addListener(() => g.card.value == null ? null : check(g.card.value!.event));
     g.turningPoint.addListener(() => g.turningPoint.value == null ? null : check(g.turningPoint.value!.event));
+    g.stagePause.addListener(() => g.stagePause.value?.tribute == null ? null : check(g.stagePause.value!.tribute!));
     for (var i = 0; i < 60 * 60 * 90 && g.year < 1985; i++) {
       g.condition = 100;
       g.lives = 5;
@@ -869,7 +870,7 @@ void main() {
     expect(g.year, greaterThanOrEqualTo(1985), reason: 'le vol s\'est arrêté en ${g.year}');
     expect(wrong, isEmpty);
     expect(shown, containsAll(['Naissance du MPR', 'Ali – Foreman']));
-    expect(songs, containsAll(['mpr', 'bomaye']));
+    expect(songs, containsAll(['mprhymne', 'bomaye']));
   });
 
   for (final (from, name) in [(1976.9, 'Guerres du Shaba'), (1996.5, 'AFDL')]) {

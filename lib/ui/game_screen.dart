@@ -25,6 +25,7 @@ import 'cockpit_panel.dart';
 import 'duel_overlay.dart';
 import 'duel_screen.dart';
 import 'finale.dart';
+import 'garage.dart';
 import 'glass.dart';
 import 'timeline_screen.dart';
 import 'window_view.dart';
@@ -276,6 +277,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             ),
             IgnorePointer(
               child: ShoutBubble(key: ObjectKey(_game), game: _game),
+            ),
+            IgnorePointer(
+              child: MoneySwapView(key: ObjectKey(_game.moneySwap), game: _game),
+            ),
+            IgnorePointer(
+              child: MaintenanceCard(key: ObjectKey(_game.maint), game: _game),
             ),
             if (widget.duel case final d?)
               Positioned.fill(
@@ -1583,18 +1590,17 @@ class _StoryCardView extends StatelessWidget {
                         style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900),
                       ),
                       // Une ligne pour comprendre ; elle remplace la ligne de la chanson, pour garder la fiche petite.
-                      if (e.brief != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 3),
-                          child: Text(
-                            e.brief!,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12, height: 1.25),
-                          ),
-                        )
-                      else if (e.song != null)
-                        _SongLine(songKey: e.song!),
+                      // Toujours une ligne pour comprendre : le résumé, sinon la première phrase du texte.
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          e.line,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12, height: 1.25),
+                        ),
+                      ),
+                      if (e.song != null && e.brief == null) _SongLine(songKey: e.song!),
                     ],
                   ),
                 ),
@@ -1744,9 +1750,11 @@ class _TributeViewState extends State<_TributeView> with SingleTickerProviderSta
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Text(
-                                      'HOMMAGE',
-                                      style: TextStyle(
+                                    Text(
+                                      e.kind == EventKind.memory
+                                          ? 'HOMMAGE'
+                                          : (e.medal ?? 'Moment de gloire').toUpperCase(),
+                                      style: const TextStyle(
                                         color: gold,
                                         fontSize: 11,
                                         fontWeight: FontWeight.w900,
@@ -1903,89 +1911,140 @@ class _StagePauseViewState extends State<_StagePauseView> with TickerProviderSta
 
   Widget _card(Color color) {
     final pause = widget.pause;
+    // La même carte de jeu que les autres : verte quand on a gagné l'étape, rouge pour la guerre, dorée sinon.
+    final (colors, edge) = pause.acclaim
+        ? (GamePanel.green, GamePanel.greenEdge)
+        : pause.war
+        ? (GamePanel.war, GamePanel.warEdge)
+        : (GamePanel.blue, GamePanel.blueEdge);
+    const shadow = [Shadow(color: Color(0x66000000), offset: Offset(0, 2), blurRadius: 3)];
     return Center(
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 560),
-        margin: const EdgeInsets.all(8),
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-        decoration: BoxDecoration(
-          color: const Color(0xF20B1B3A),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color.withValues(alpha: 0.75), width: 1.5),
-          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.28), blurRadius: 28, spreadRadius: 1)],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final e in pause.people)
-              if (archivePhotos[e.photo] case final ArchivePhoto p when p.visible)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: GamePanel(
+            colors: colors,
+            edge: edge,
+            radius: 22,
+            padding: const EdgeInsets.fromLTRB(16, 12, 18, 14),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final e in pause.people)
+                  if (archivePhotos[e.photo] case final ArchivePhoto p when p.visible)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 14),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: [Color(0xFFFFF1A8), Color(0xFFE0A100), Color(0xFFFFD34D)],
+                              ),
+                              boxShadow: [BoxShadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 3))],
+                            ),
+                            child: ClipOval(
+                              child: Image.asset(p.asset, width: 74, height: 74, fit: BoxFit.cover, cacheWidth: 222),
+                            ),
+                          ),
+                          if (e.medal != null) ...[
+                            const SizedBox(height: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFD34D),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                e.medal!,
+                                style: const TextStyle(
+                                  color: Color(0xFF5A3A00),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                Flexible(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipOval(child: Image.asset(p.asset, width: 76, height: 76, fit: BoxFit.cover, cacheWidth: 228)),
-                      const SizedBox(height: 4),
-                      SizedBox(
-                        width: 84,
-                        child: Text(
-                          e.medal ?? '',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: ChachaColors.yellow, fontSize: 11, fontWeight: FontWeight.w800),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(9),
                         ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              pause.acclaim
+                                  ? Icons.celebration_rounded
+                                  : (pause.war ? Icons.warning_amber_rounded : Icons.flag_rounded),
+                              color: const Color(0xFFFFE27A),
+                              size: 14,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                pause.kicker,
+                                style: const TextStyle(
+                                  color: Color(0xFFFFE27A),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        pause.title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                          shadows: shadow,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        pause.text,
+                        maxLines: 6,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          height: 1.28,
+                          fontWeight: FontWeight.w600,
+                          shadows: [Shadow(color: Color(0x44000000), offset: Offset(0, 1), blurRadius: 2)],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GlassButton(
+                        onTap: _close,
+                        tint: ChachaColors.yellow,
+                        radius: 16,
+                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+                        child: const Text('Continuer', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
                       ),
                     ],
                   ),
                 ),
-            Flexible(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        pause.acclaim
-                            ? Icons.celebration_rounded
-                            : (pause.war ? Icons.warning_amber_rounded : Icons.flag_rounded),
-                        color: color,
-                        size: 15,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          pause.kicker,
-                          style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.3),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    pause.title,
-                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    pause.text,
-                    maxLines: 6,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 13, height: 1.25),
-                  ),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    onPressed: _close,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: ChachaColors.yellow,
-                      foregroundColor: const Color(0xFF0B1B3A),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    child: const Text('Continuer', style: TextStyle(fontWeight: FontWeight.w900)),
-                  ),
-                ],
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -2277,44 +2336,123 @@ class _JourneyLine extends StatelessWidget {
 }
 
 /// Le réservoir de l'avion, dessiné à côté du bouton : il se remplit pendant que le camion pompe.
-class _TankGauge extends StatelessWidget {
+/// La jauge du réservoir : un petit réservoir de verre en relief, le kérosène ambré dedans, sa surface qui ondule,
+/// des bulles quand le camion remplit, et le trait des 50 % qu'il faut pour décoller.
+class _TankGauge extends StatefulWidget {
   const _TankGauge({required this.fuel, required this.filling});
 
   final double fuel;
   final bool filling;
 
   @override
+  State<_TankGauge> createState() => _TankGaugeState();
+}
+
+class _TankGaugeState extends State<_TankGauge> with SingleTickerProviderStateMixin {
+  late final _wave = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final f = (fuel / 100).clamp(0.0, 1.0);
-    final color = fuel < 50 ? const Color(0xFFFF7A7A) : const Color(0xFF7CF0A6);
-    return Container(
-      width: 30,
-      height: 58,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 2),
-        color: const Color(0x33000000),
-        boxShadow: filling ? [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 10)] : null,
-      ),
-      alignment: Alignment.bottomCenter,
-      child: AnimatedFractionallySizedBox(
-        duration: const Duration(milliseconds: 120),
-        heightFactor: f,
-        widthFactor: 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [color, color.withValues(alpha: 0.6)],
-            ),
-          ),
-        ),
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: (widget.fuel / 100).clamp(0.0, 1.0)),
+      duration: const Duration(milliseconds: 160),
+      builder: (_, f, _) => AnimatedBuilder(
+        animation: _wave,
+        builder: (_, _) => CustomPaint(size: const Size(34, 62), painter: _TankPainter(f, _wave.value, widget.filling)),
       ),
     );
   }
+}
+
+class _TankPainter extends CustomPainter {
+  _TankPainter(this.f, this.phase, this.filling);
+
+  final double f, phase;
+  final bool filling;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final body = RRect.fromRectAndRadius(Rect.fromLTWH(2, 4, s.width - 4, s.height - 6), const Radius.circular(10));
+    final low = f < 0.5;
+    // Le bouchon du réservoir.
+    c.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(s.width / 2 - 6, 0, 12, 6), const Radius.circular(2)),
+      Paint()..color = const Color(0xFFCE1021),
+    );
+    // Le verre, plus sombre derrière.
+    c.drawRRect(body, Paint()..color = const Color(0x66101820));
+    c.save();
+    c.clipRRect(body);
+    // Le kérosène : ambré, plus foncé au fond ; sa surface ondule.
+    final top = body.bottom - body.height * f;
+    final amp = filling ? 2.2 : 1.1;
+    final liquid = Path()..moveTo(body.left, body.bottom);
+    for (var x = body.left; x <= body.right + 1; x += 2) {
+      liquid.lineTo(x, top + math.sin(phase * math.pi * 2 + x * 0.35) * amp);
+    }
+    liquid
+      ..lineTo(body.right, body.bottom)
+      ..close();
+    c.drawPath(
+      liquid,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: low
+              ? const [Color(0xFFFFB0A0), Color(0xFFE2463A), Color(0xFF9E1E1A)]
+              : const [Color(0xFFFFF1A0), Color(0xFFF5C518), Color(0xFFC98A00)],
+        ).createShader(body.outerRect),
+    );
+    // Les bulles qui montent pendant le plein.
+    if (filling) {
+      for (var i = 0; i < 6; i++) {
+        final k = (phase * 1.6 + i / 6) % 1;
+        final y = body.bottom - (body.bottom - top) * k;
+        c.drawCircle(
+          Offset(body.left + body.width * (0.2 + (i * 0.37) % 0.6), y),
+          1.2 + (i % 2) * 0.6,
+          Paint()..color = const Color(0xAAFFFFFF),
+        );
+      }
+    }
+    // Les graduations, et le trait des 50 % qu'il faut pour décoller.
+    for (final g in [0.25, 0.5, 0.75]) {
+      final y = body.bottom - body.height * g;
+      c.drawLine(
+        Offset(body.left, y),
+        Offset(body.left + (g == 0.5 ? body.width : 6), y),
+        Paint()
+          ..color = g == 0.5 ? const Color(0xCCFFFFFF) : const Color(0x88FFFFFF)
+          ..strokeWidth = g == 0.5 ? 1.4 : 1,
+      );
+    }
+    // Le reflet du verre : une bande claire sur le côté, comme un cylindre.
+    c.drawRect(
+      Rect.fromLTWH(body.left + 3, body.top, 5, body.height),
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0x00FFFFFF), Color(0x66FFFFFF), Color(0x00FFFFFF)],
+        ).createShader(Rect.fromLTWH(body.left + 3, body.top, 5, body.height)),
+    );
+    c.restore();
+    c.drawRRect(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = low ? const Color(0xFFFF9A9A) : Colors.white.withValues(alpha: 0.85),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TankPainter old) => old.f != f || old.phase != phase || old.filling != filling;
 }
 
 String _clock(double s) {
@@ -2788,25 +2926,8 @@ class _EndPanelState extends State<_EndPanel> {
               ),
               if (!win && game.repairBill.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: broke ? const Color(0x33FF5A5A) : const Color(0x22FFFFFF),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    broke
-                        ? '${game.repairBill}\nPas assez d\'argent pour réparer l\'avion : recommence en 1960 et récolte de l\'argent.'
-                        : game.repairBill,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: broke ? const Color(0xFFFFB4B4) : Colors.white.withValues(alpha: 0.85),
-                      fontSize: 12.5,
-                      height: 1.35,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                // L'avion part au garage : on voit les mécaniciens le réparer, et ce que ça coûte.
+                RepairPanel(bill: game.repairBill, broke: broke),
               ],
               if (win) ...[
                 const SizedBox(height: 12),
@@ -3553,7 +3674,7 @@ class _QuizView extends StatelessWidget {
 }
 
 /// L'argent, affiché en grand comme dans le jeu.
-String _cash(int v) => _money(v * ChachaGame.cashScale);
+String _cash(int v) => _money((v * ChachaGame.cashScale).round());
 
 String _money(int v) {
   final s = v.abs().toString();
@@ -3625,11 +3746,19 @@ class _CabinView extends StatelessWidget {
     final c = cabin;
     final belts = c.mode == CabinMode.beltsAsk || c.mode == CabinMode.beltsFastening || c.mode == CabinMode.beltsDone;
     final done = c.mode == CabinMode.beltsDone || c.mode == CabinMode.served;
-    return Glass(
-      tint: c.mode == CabinMode.beltsAsk ? const Color(0x55402000) : const Color(0x55001A40),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+    // Une petite carte de jeu, comme les autres messages : la cabine en miniature dessous.
+    final (colors, edge) = c.mode == CabinMode.beltsAsk || c.mode == CabinMode.beltsPay
+        ? (GamePanel.gold, GamePanel.goldEdge)
+        : done
+        ? (GamePanel.green, GamePanel.greenEdge)
+        : (GamePanel.blue, GamePanel.blueEdge);
+    return GamePanel(
+      colors: colors,
+      edge: edge,
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
       child: SizedBox(
-        width: 340,
+        width: 286,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3644,17 +3773,24 @@ class _CabinView extends StatelessWidget {
                     children: [
                       Text(
                         c.title,
-                        style: TextStyle(
-                          color: done ? const Color(0xFF7CF0A6) : ChachaColors.yellow,
-                          fontSize: 15,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w900,
+                          shadows: [Shadow(color: Color(0x55000000), offset: Offset(0, 1.5), blurRadius: 2)],
                         ),
                       ),
                       Text(
                         c.detail,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 11.5),
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -3683,9 +3819,9 @@ class _CabinView extends StatelessWidget {
                 ],
               ),
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             SizedBox(
-              height: 128,
+              height: 72,
               width: double.infinity,
               child: _CabinScene(cabin: c),
             ),
@@ -3737,15 +3873,15 @@ class _BeltSign extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = meal ? ChachaColors.yellow : (lit ? const Color(0xFF7CF0A6) : const Color(0xFFFFB86B));
     return Container(
-      width: 34,
-      height: 34,
+      width: 28,
+      height: 28,
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: color, width: 1.5),
         boxShadow: [if (lit || meal) BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 12)],
       ),
-      child: Icon(meal ? Icons.restaurant_rounded : Icons.airline_seat_recline_normal_rounded, color: color, size: 20),
+      child: Icon(meal ? Icons.restaurant_rounded : Icons.airline_seat_recline_normal_rounded, color: color, size: 17),
     );
   }
 }
@@ -3782,14 +3918,14 @@ class _CabinSceneState extends State<_CabinScene> {
     builder: (_, box) {
       final c = widget.cabin;
       final w = box.maxWidth, h = box.maxHeight;
-      final cols = math.max(4, (w / 84).floor());
+      final cols = math.max(5, (w / 46).floor());
       final cell = w / cols;
-      final size = math.min(h * 0.92, cell * 1.12);
+      final size = math.min(h * 0.9, cell * 1.05);
       final falling = c.mode == CabinMode.beltsPay;
       final shown = (falling ? c.seats + 1 : c.seats).clamp(1, cols);
       final faller = shown ~/ 2;
       return ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         child: Stack(
           clipBehavior: Clip.hardEdge,
           children: [
@@ -3908,27 +4044,88 @@ class _CabinFrontPainter extends CustomPainter {
         }
       }
       if ((mode == CabinMode.serving || mode == CabinMode.served) && order < cabin.progress) {
-        final tray = Rect.fromCenter(center: Offset(x, s.height * 0.93), width: cell * 0.72, height: s.height * 0.05);
-        c.drawRect(tray, Paint()..color = const Color(0xFFC9A36B));
-        c.drawOval(
-          Rect.fromCenter(center: tray.center.translate(-cell * .1, -3), width: cell * .34, height: 7),
-          Paint()..color = Colors.white,
+        // La tablette dépliée : un gobelet et une petite tasse fumante.
+        final y = s.height * 0.86;
+        final tray = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(x, y), width: cell * 0.62, height: s.height * 0.045),
+          const Radius.circular(1.5),
         );
+        c.drawRRect(tray, Paint()..color = const Color(0xFF8C95A3));
+        final cup = Path()
+          ..moveTo(x - cell * 0.2, y - s.height * 0.02)
+          ..lineTo(x - cell * 0.17, y - s.height * 0.12)
+          ..lineTo(x - cell * 0.07, y - s.height * 0.12)
+          ..lineTo(x - cell * 0.04, y - s.height * 0.02)
+          ..close();
+        c.drawPath(cup, Paint()..color = Colors.white);
         c.drawRect(
-          Rect.fromLTWH(tray.center.dx + cell * .16, tray.top - s.height * .13, 4, s.height * .13),
-          Paint()..color = const Color(0xFF7A4418),
+          Rect.fromLTWH(x - cell * 0.165, y - s.height * 0.115, cell * 0.09, s.height * 0.03),
+          Paint()..color = const Color(0xFF7CC4F2),
+        );
+        c.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x + cell * 0.04, y - s.height * 0.09, cell * 0.13, s.height * 0.07),
+            const Radius.circular(2),
+          ),
+          Paint()..color = const Color(0xFFF4EFE6),
+        );
+        c.drawCircle(
+          Offset(x + cell * 0.19, y - s.height * 0.055),
+          s.height * 0.022,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2
+            ..color = const Color(0xFFF4EFE6),
         );
       }
     }
-    if (mode == CabinMode.serving) {
-      c.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(cabin.progress * s.width + size * 0.34, s.height * .58, size * 0.5, s.height * .34),
-          const Radius.circular(3),
-        ),
-        Paint()..color = const Color(0xFFB9BEC6),
-      );
+    if (mode == CabinMode.serving) _trolley(c, s, cabin.progress * s.width + size * 0.3);
+  }
+
+  /// Le chariot de l'hôtesse : un caisson en métal brossé, ses tiroirs, les bouteilles et la cafetière dessus.
+  void _trolley(Canvas c, Size s, double x) {
+    final h = s.height * 0.5, w = h * 0.62;
+    final body = Rect.fromLTWH(x, s.height * 0.9 - h, w, h - s.height * 0.04);
+    c.drawRRect(
+      RRect.fromRectAndRadius(body, const Radius.circular(2.5)),
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFE3E7EC), Color(0xFFAEB6C1), Color(0xFF8E97A3)],
+          stops: [0, 0.55, 1],
+        ).createShader(body),
+    );
+    final line = Paint()
+      ..color = const Color(0xFF6F7884)
+      ..strokeWidth = 0.8;
+    for (var i = 1; i < 3; i++) {
+      final y = body.top + body.height * i / 3;
+      c.drawLine(Offset(body.left + 2, y), Offset(body.right - 2, y), line);
     }
+    c.drawRect(Rect.fromLTWH(body.left, body.top, 2.5, body.height), Paint()..color = const Color(0xFFCE1021));
+    for (final wx in [body.left + w * 0.2, body.right - w * 0.2]) {
+      c.drawCircle(Offset(wx, s.height * 0.9), s.height * 0.035, Paint()..color = const Color(0xFF20262E));
+    }
+    // Dessus : une bouteille d'eau, la cafetière.
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(body.left + w * 0.14, body.top - h * 0.34, w * 0.2, h * 0.34),
+        const Radius.circular(2),
+      ),
+      Paint()..color = const Color(0xCC7CC4F2),
+    );
+    final pot = Path()
+      ..moveTo(body.left + w * 0.5, body.top)
+      ..lineTo(body.left + w * 0.56, body.top - h * 0.28)
+      ..lineTo(body.left + w * 0.84, body.top - h * 0.28)
+      ..lineTo(body.left + w * 0.9, body.top)
+      ..close();
+    c.drawPath(pot, Paint()..color = const Color(0xFF3A3F47));
+    // La vapeur du café.
+    final steam = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = Colors.white.withValues(alpha: 0.7);
+    c.drawArc(Rect.fromLTWH(body.left + w * 0.62, body.top - h * 0.5, w * 0.14, h * 0.2), 1.6, 3, false, steam);
   }
 
   @override

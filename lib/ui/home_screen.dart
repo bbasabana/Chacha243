@@ -51,12 +51,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     // « Indépendance Cha Cha » à l'ouverture du jeu ; elle s'arrête au décollage.
     Music.instance.play('chacha', loop: true);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Une nouvelle version sur le Play Store : dès l'ouverture, Google l'installe sans quitter le jeu.
+      // Si le pilote ferme l'écran de Google, il revient à la prochaine ouverture : tout le monde finit à jour.
+      if (await AppUpdate.due() && mounted && !await AppUpdate.start() && mounted) await showUpdateDialog(context);
       if (pilotName.value == null) await _askName();
       if (mounted && !kIsWeb) await _showNews();
       // Un don fait pendant que l'app était fermée : le merci arrive à l'ouverture.
       if (mounted && !kIsWeb && await Telemetry.newGift() && mounted) await showGiftThanks(context);
-      // Une nouvelle version sur le Play Store : on le dit une fois par jour, au plus.
-      if (mounted && await AppUpdate.due() && mounted) await showUpdateDialog(context);
       // Puis les meilleurs pilotes défilent, pour donner envie de les battre.
       if (!mounted || kIsWeb) return;
       final top = await Telemetry.top();

@@ -148,7 +148,16 @@ const archivePhotos = <String, ArchivePhoto>{
     'pape-francois-kinshasa-2023.jpg',
     'Le pape François et la jeunesse au stade des Martyrs, 2 février 2023',
   ),
-  'aliforeman': ArchivePhoto('ali-foreman-1974.jpg', 'Mohamed Ali frappe George Foreman, Kinshasa, 30 octobre 1974'),
+  'aliko': ArchivePhoto(
+    'ali-foreman-ko-1974.jpg',
+    'Foreman au tapis : Mohamed Ali redevient champion du monde, Kinshasa, 30 octobre 1974',
+    wide: true,
+  ),
+  'aliforeman': ArchivePhoto(
+    'ali-foreman-1974.jpg',
+    'Mohamed Ali frappe George Foreman, Kinshasa, 30 octobre 1974',
+    wide: true,
+  ),
   'ali': ArchivePhoto('mobutu-ali-1974.jpg', 'Mobutu et Mohamed Ali, Kinshasa, 1974'),
   'abala': ArchivePhoto('ayidini-abala.jpg', 'Le pasteur Ayidini Abala'),
   'ldk': ArchivePhoto('laurent-desire-kabila.jpg', 'Laurent-Désiré Kabila'),
@@ -659,6 +668,26 @@ const momentSongs = <String, MomentSong>{
     seconds: 40,
     level: 0.3,
     fadeIn: 2,
+    then: 'fond',
+  ),
+  // La naissance de Zaïko Langa Langa, fin 1969 : l'extrait de « Mbrouss » (3 min 38 à 4 min 48), puis la musique du vol.
+  'zaiko': MomentSong(
+    'afrique/zaiko-mbrouss.mp3',
+    'Mbrouss',
+    'Zaïko Langa Langa',
+    seconds: 70,
+    level: 0.55,
+    fadeIn: 1,
+    then: 'fond',
+  ),
+  // La naissance du MPR, en 1967 : le pays s'appelle encore le Congo, et son hymne est « Debout Congolais ».
+  'mprhymne': MomentSong(
+    'congo-hymne.mp3',
+    'Debout Congolais',
+    'Hymne national du Congo (1960 – 1971)',
+    seconds: 46,
+    level: 0.6,
+    fadeIn: 1,
     then: 'fond',
   ),
   'moloto': MomentSong(

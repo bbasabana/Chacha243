@@ -40,7 +40,15 @@ class HistoryEvent {
   });
 
   /// Un hommage : le vol fait une courte pause, la grande photo s'affiche (les deux en alternance), puis le texte.
+  /// Un grand moment de gloire (le combat du siècle) se montre de la même façon, en grand.
   final bool tribute;
+
+  /// La ligne de la fiche en vol : le résumé, sinon la première phrase du texte.
+  String get line {
+    if (brief case final b?) return b;
+    final end = RegExp(r'[.!?…](\s|$)').firstMatch(text);
+    return end == null ? text : text.substring(0, end.start + 1);
+  }
 
   /// Les années de vie, sous le nom, dans l'hommage (« 1966 – 2024 »).
   final String? lifespan;
@@ -275,9 +283,12 @@ const historyEvents = <HistoryEvent>[
     'N\'Sele',
     'Naissance du MPR',
     'Mobutu fonde le Mouvement populaire de la révolution. En 1970, il devient le seul parti permis, puis le parti-État : '
-        'chaque citoyen en est membre. Le pays s\'appelle encore le Congo.',
+        'chaque citoyen en est membre. Le pays s\'appelle encore le Congo : il ne deviendra le Zaïre qu\'en 1971, '
+        'et son hymne est toujours « Debout Congolais ».',
+    brief:
+        'Le parti de Mobutu naît à N\'Sele, avec la torche pour symbole. Le pays s\'appelle encore le Congo ; le Zaïre viendra en 1971.',
     photo: 'mpr',
-    song: 'mpr',
+    song: 'mprhymne',
   ),
   HistoryEvent(
     1967.48,
@@ -336,6 +347,7 @@ const historyEvents = <HistoryEvent>[
     photo: 'zaiko',
     brief: 'Nyoka Longo, Papa Wemba et leurs amis inventent une nouvelle rumba.',
     medal: 'Zaïko',
+    song: 'zaiko',
   ),
   HistoryEvent(
     1970.95,
@@ -463,9 +475,22 @@ const historyEvents = <HistoryEvent>[
     'Vers 4 heures du matin, au stade du 20 Mai, Mohamed Ali bat George Foreman par KO au 8e round '
         'et redevient champion du monde des poids lourds. Toute la foule de Kinshasa chante « Ali, boma ye ! » : '
         'c\'est « le combat du siècle », the Rumble in the Jungle.',
-    photo: 'ali',
+    photo: 'aliko',
     photo2: 'aliforeman',
+    tribute: true,
     song: 'bomaye',
+    medal: 'Combat du siècle',
+    brief: 'Au stade du 20 Mai, Ali met Foreman KO au 8e round : « le combat du siècle ».',
+  ),
+  HistoryEvent(
+    1975.6,
+    EventKind.obstacle,
+    'août – novembre 1975',
+    'Frontière angolaise',
+    'La guerre d\'Angola',
+    'Le 11 novembre 1975, l\'Angola devient indépendant en pleine guerre civile. L\'armée zaïroise entre en Angola ; '
+        'à Kifangondo, près de Luanda, la bataille tourne mal et les soldats rentrent début 1976.',
+    war: true,
   ),
   HistoryEvent(
     1976.7,

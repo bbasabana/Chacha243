@@ -10,14 +10,12 @@ class AppUpdate {
   static const _channel = MethodChannel('chacha243/update');
   static const _asked = 'chacha243.update_asked';
 
-  /// True when a new version waits and the pilot was not already asked today.
+  /// True when a new version waits on the Play Store: checked at every launch, so every pilot updates.
   static Future<bool> due() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
       if (await _channel.invokeMethod<bool>('check') != true) return false;
       final p = await SharedPreferences.getInstance();
-      final last = DateTime.fromMillisecondsSinceEpoch(p.getInt(_asked) ?? 0);
-      if (DateTime.now().difference(last) < const Duration(hours: 20)) return false;
       await p.setInt(_asked, DateTime.now().millisecondsSinceEpoch);
       return true;
     } catch (_) {
@@ -25,10 +23,12 @@ class AppUpdate {
     }
   }
 
-  /// Google's own screen: download, install, restart.
-  static Future<void> start() async {
+  /// Google's own screen: download, install, restart. True when Google's screen opened.
+  static Future<bool> start() async {
     try {
-      await _channel.invokeMethod<bool>('start');
-    } catch (_) {}
+      return await _channel.invokeMethod<bool>('start') ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 }

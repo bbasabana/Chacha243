@@ -818,14 +818,30 @@ class ShoutBubble extends StatelessWidget {
                     children: [
                       const Text('😱', style: TextStyle(fontSize: 20)),
                       const SizedBox(width: 6),
-                      Text(
-                        text,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w900,
-                          fontStyle: FontStyle.italic,
-                        ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            text.split('\n').first,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w900,
+                              fontStyle: FontStyle.italic,
+                              shadows: [Shadow(color: Color(0x55000000), offset: Offset(0, 1.5), blurRadius: 2)],
+                            ),
+                          ),
+                          if (text.contains('\n'))
+                            Text(
+                              text.split('\n').last,
+                              style: const TextStyle(
+                                color: Color(0xFFFFF4CC),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ),
@@ -837,4 +853,160 @@ class ShoutBubble extends StatelessWidget {
       },
     );
   }
+}
+
+/// Les francs deviennent des zaïres (24 juin 1967) : le montant du pilote fond de 1 000 à 1 sous ses yeux,
+/// dans une carte de jeu dorée, puis la carte s'en va.
+class MoneySwapView extends StatefulWidget {
+  const MoneySwapView({super.key, required this.game});
+
+  final ChachaGame game;
+
+  @override
+  State<MoneySwapView> createState() => _MoneySwapViewState();
+}
+
+class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProviderStateMixin {
+  static const _seconds = 5.5;
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 5500));
+  MoneySwap? _swap;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.game.moneySwap.addListener(_start);
+    _start();
+  }
+
+  void _start() {
+    final s = widget.game.moneySwap.value;
+    if (s == null || s == _swap) return;
+    setState(() => _swap = s);
+    _c.forward(from: 0).whenComplete(() {
+      if (mounted && widget.game.moneySwap.value == s) widget.game.moneySwap.value = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.game.moneySwap.removeListener(_start);
+    _c.dispose();
+    super.dispose();
+  }
+
+  static String _fmt(int v) {
+    final s = v.abs().toString();
+    final b = StringBuffer(v < 0 ? '-' : '');
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) b.write('\u202f');
+      b.write(s[i]);
+    }
+    return b.toString();
+  }
+
+  /// 0 avant [from] secondes, 1 après [from] + [length].
+  double _step(double from, double length, [Curve curve = Curves.easeOutCubic]) =>
+      curve.transform(((_c.value * _seconds - from) / length).clamp(0.0, 1.0));
+
+  @override
+  Widget build(BuildContext context) {
+    final swap = _swap;
+    if (swap == null) return const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) {
+        if (_c.value <= 0 || _c.value >= 1) return const SizedBox.shrink();
+        final pop = _step(0, 0.55, Curves.easeOutBack);
+        final out = 1 - _step(_seconds - 0.5, 0.5);
+        // Le montant fond : 1,2 s pour passer des francs aux zaïres.
+        final melt = _step(1.1, 1.3, Curves.easeInOutCubic);
+        final shown = (swap.before + (swap.after - swap.before) * melt).round();
+        final zaire = melt > 0.5;
+        final flip = (1 - (melt - 0.5).abs() * 2).clamp(0.0, 1.0);
+        return Align(
+          alignment: const Alignment(0, -0.62),
+          child: Opacity(
+            opacity: out,
+            child: Transform.scale(
+              scale: 0.6 + 0.4 * pop,
+              child: GamePanel(
+                colors: GamePanel.gold,
+                edge: GamePanel.goldEdge,
+                radius: 18,
+                padding: const EdgeInsets.fromLTRB(16, 9, 16, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'TES FRANCS DEVIENNENT DES ZAÏRES',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.6,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _bill('F', const Color(0xFF7A5A2E), 1 - melt),
+                        const SizedBox(width: 10),
+                        Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()..rotateX(flip * 1.2),
+                          child: Text(
+                            '${_fmt(shown)} ${zaire ? 'Z' : 'F'}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              shadows: [Shadow(color: Color(0x66000000), offset: Offset(0, 2), blurRadius: 3)],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _bill('Z', const Color(0xFF1E7A3C), melt),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Opacity(
+                      opacity: _step(2.3, 0.6),
+                      child: Text(
+                        '1 zaïre = 1 000 francs · avant : ${_fmt(swap.before)} F',
+                        style: const TextStyle(color: Color(0xFFFFF4CC), fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Un petit billet : l'ancien s'efface, le nouveau arrive.
+  Widget _bill(String code, Color color, double k) => Opacity(
+    opacity: 0.25 + 0.75 * k,
+    child: Transform.scale(
+      scale: 0.8 + 0.2 * k,
+      child: Container(
+        width: 38,
+        height: 24,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1.5),
+        ),
+        child: Text(
+          code,
+          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
+        ),
+      ),
+    ),
+  );
 }

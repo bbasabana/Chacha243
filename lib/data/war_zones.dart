@@ -18,7 +18,11 @@ class WarZone {
     this.chapters = const [],
     this.intro,
     this.fierce = false,
+    this.barrage = false,
   });
+
+  /// Des missiles sans répit : à chaque vague, plusieurs missiles filent vers l'avion entre les chasseurs.
+  final bool barrage;
 
   /// Les étapes de l'histoire racontées entre les vagues (la médiation, le refus…).
   final List<WarChapter> chapters;
@@ -104,11 +108,26 @@ const warZones = <WarZone>[
     peaceText: "En 1965, les rébellions s'éteignent.",
   ),
   WarZone(
+    from: 1975.58,
+    to: 1976.05,
+    name: 'La guerre d\'Angola',
+    place: 'La frontière angolaise, Kifangondo',
+    waves: 3,
+    fierce: true,
+    intro:
+        'L\'Angola devient indépendant en pleine guerre civile. L\'armée zaïroise passe la frontière ; '
+        'les chasseurs et les missiles remplissent le ciel. Garde la tête froide pour passer entre eux.',
+    peaceTitle: 'Retour au calme',
+    peaceText: 'Début 1976, les soldats zaïrois rentrent au pays.',
+  ),
+  WarZone(
     from: 1977.2,
     to: 1978.5,
     name: 'Guerres du Shaba',
     place: 'Katanga, Kolwezi',
-    waves: 3,
+    waves: 4,
+    fierce: true,
+    barrage: true,
     peaceTitle: 'Kolwezi respire',
     peaceText: 'En 1978, les combats du Shaba prennent fin.',
   ),
