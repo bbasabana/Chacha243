@@ -751,8 +751,9 @@ class StormCallout extends StatelessWidget {
             final inK = Curves.easeOutBack.transform((v / 0.22).clamp(0.0, 1.0));
             final outK = Curves.easeInCubic.transform(((v - 0.8) / 0.2).clamp(0.0, 1.0));
             final wobble = v < 0.45 ? math.sin(v * 60) * 0.02 * (1 - v / 0.45) : 0.0;
+            // À droite de l'avion et du calendrier, qui glisse à gauche : rien ne passe dessous.
             return Align(
-              alignment: const Alignment(0, 0.08),
+              alignment: const Alignment(0.62, -0.12),
               child: Opacity(
                 opacity: (inK.clamp(0.0, 1.0)) * (1 - outK),
                 child: Transform.translate(
@@ -763,7 +764,7 @@ class StormCallout extends StatelessWidget {
                       scale: 2.0 - 1.0 * inK + 0.15 * outK,
                       // Toujours dans l'écran, même sur un petit téléphone couché.
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.74),
+                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.52),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Column(

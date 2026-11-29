@@ -974,7 +974,7 @@ class ChachaGame extends FlameGame {
   final _crySack = <int>[];
 
   void _cry() {
-    if (t < _nextShout) return;
+    if (t < _nextShout || stormCall.value != null) return;
     if (_crySack.isEmpty) {
       // « Mama nanga ! » ouvre toujours le premier sac ; ensuite, tout est mélangé.
       _crySack.addAll([for (var i = 1; i < _cries.length; i++) i]..shuffle(_rng));
@@ -1199,6 +1199,12 @@ class ChachaGame extends FlameGame {
   static const _stormEnd = 2027.33, _stormLength = 58.0, _autoLength = 6.0;
   bool _autoHome = false, _wallCounted = true, _wallHit = false;
   double _autoT = 0, _rush = 1, _finaleRain = 0, _callUntil = 0;
+
+  /// L'horloge de la tempête : elle s'arrête quand une fiche se lit, pour qu'un seul message passe à la fois.
+  double _stormClock = 0;
+
+  /// « La grande tempête » s'annonce une fois la fiche en cours lue.
+  bool _stormSaid = false;
   int _stormWave = 0, _wallsPassed = 0, _stormHits = 0;
 
   /// L'annonce de la vague en cours, au milieu de l'écran.
@@ -2717,6 +2723,7 @@ class ChachaGame extends FlameGame {
     _finaleYear0 = year;
     _autoHome = false;
     _autoT = 0;
+    _stormClock = 0;
     _rush = 1;
     _stormWave = _wallsPassed = _stormHits = 0;
     _wallX = -1e9;
@@ -2733,11 +2740,13 @@ class ChachaGame extends FlameGame {
     if (passengers == 0) passengers = (type.seats * 0.8).round();
     _song('moloto');
     _sponsor = _tow = null;
-    _call('OCTOBRE 2026', 'LA GRANDE TEMPÊTE', 'Tiens l\'avion jusqu\'en mai 2027', color: 2);
+    _stormSaid = false;
     _pushHud();
   }
 
   void _call(String kicker, String title, String line, {int color = 0}) {
+    // La grande annonce passe seule : pas de cri de passager par-dessus.
+    shout.value = null;
     stormCall.value = StormCall(kicker, title, line, color: color);
     _callUntil = t + 2.4;
     onBuzz?.call(60, 120);
@@ -2824,7 +2833,7 @@ class ChachaGame extends FlameGame {
 
   /// Les vagues de la tempête, à l'heure dite.
   void _stormWaves() {
-    final f = _finaleT;
+    final f = _stormClock;
     switch (_finaleStep) {
       case 0 when f >= 3:
         _stormWave = 1;
@@ -2904,7 +2913,19 @@ class ChachaGame extends FlameGame {
     fuel = math.min(100, fuel + dt * 4);
 
     if (!_autoHome) {
-      final k = (_finaleT / _stormLength).clamp(0.0, 1.0);
+      // Une fiche à lire (ou son médaillon qui arrive) : la tempête attend, aucune vague ne s'annonce par-dessus.
+      final reading =
+          card.value != null ||
+          banner.value != null ||
+          radio.value != null ||
+          planeCard.value != null ||
+          _pickups.any((p) => p.event != null);
+      if (!reading && !_stormSaid) {
+        _stormSaid = true;
+        _call('OCTOBRE 2026', 'LA GRANDE TEMPÊTE', 'Tiens l\'avion jusqu\'en mai 2027', color: 2);
+      }
+      if (!reading) _stormClock += dt;
+      final k = (_stormClock / _stormLength).clamp(0.0, 1.0);
       year = math.max(year, _finaleYear0 + (_stormEnd - _finaleYear0) * k);
       if (autopilot) {
         // Le pilote automatique des démonstrations : il garde le cap et plonge vers le passage du mur.
@@ -2925,7 +2946,7 @@ class ChachaGame extends FlameGame {
       }
       _stormWaves();
       _checkWall();
-      if (_finaleT >= _stormLength) {
+      if (_stormClock >= _stormLength && !reading) {
         // Mai 2027 : le pilote automatique prend la main.
         _autoHome = true;
         _stormWave = 0;

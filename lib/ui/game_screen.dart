@@ -457,9 +457,10 @@ class _Hud extends StatelessWidget {
             if (hud.finale)
               // Quand une fiche ou une annonce passe à droite, le compte à rebours glisse vers la gauche.
               ListenableBuilder(
-                listenable: Listenable.merge([game.card, game.banner, game.radio, game.planeCard]),
+                listenable: Listenable.merge([game.card, game.banner, game.radio, game.planeCard, game.stormCall]),
                 builder: (_, _) {
                   final busy =
+                      game.stormCall.value != null ||
                       game.card.value != null ||
                       game.banner.value != null ||
                       game.radio.value != null ||
