@@ -240,6 +240,10 @@ class GamePanel extends StatelessWidget {
   static const green = [Color(0xFF5FE08A), Color(0xFF22B45A), Color(0xFF128A40)];
   static const greenEdge = Color(0xFF0A4D24);
 
+  /// Le blanc des bulles de paroles et des messages à lire : texte bleu nuit, sans ombre.
+  static const white = [Color(0xFFFFFFFF), Color(0xFFF1F5FC), Color(0xFFDCE6F7)];
+  static const whiteEdge = Color(0xFF8FA6C8);
+
   /// La couleur de jeu la plus proche d'une teinte : rouge, or, vert, ou le bleu par défaut.
   static (List<Color>, Color) paletteFor(Color tint) {
     final h = HSVColor.fromColor(tint);
@@ -382,4 +386,36 @@ class _GameRoundButtonState extends State<GameRoundButton> {
       ),
     );
   }
+}
+
+/// Une pastille ronde en relief avec une icône : le signe de qui parle, ou de ce qu'on gagne.
+class GameBadge extends StatelessWidget {
+  const GameBadge(
+    this.icon, {
+    super.key,
+    this.color = Colors.white,
+    this.ink = const Color(0xFF1748C2),
+    this.size = 30,
+  });
+
+  final IconData icon;
+  final Color color, ink;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color.lerp(color, Colors.white, 0.35)!, color],
+      ),
+      border: Border.all(color: Colors.white, width: size > 40 ? 2.5 : 1.8),
+      boxShadow: [BoxShadow(color: Color.lerp(color, Colors.black, 0.55)!, offset: Offset(0, size > 40 ? 3 : 2))],
+    ),
+    child: Icon(icon, size: size * 0.56, color: ink),
+  );
 }

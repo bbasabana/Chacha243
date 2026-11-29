@@ -309,24 +309,16 @@ class _BubbleState extends State<_Bubble> with SingleTickerProviderStateMixin {
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 7, 12, 8),
-          decoration: BoxDecoration(
-            color: const Color(0xE60B1E3D),
-            borderRadius: BorderRadius.circular(16).copyWith(bottomLeft: const Radius.circular(4)),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-            boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 12, offset: Offset(0, 5))],
-          ),
+        child: GamePanel(
+          colors: GamePanel.white,
+          edge: GamePanel.whiteEdge,
+          radius: 16,
+          padding: const EdgeInsets.fromLTRB(7, 7, 12, 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: const BoxDecoration(color: Color(0x33F7D618), shape: BoxShape.circle),
-                child: Icon(_icon, size: 16, color: ChachaColors.yellow),
-              ),
+              GameBadge(_icon, color: const Color(0xFFF5A800), ink: Colors.white, size: 28),
               const SizedBox(width: 8),
               Flexible(
                 child: Column(
@@ -336,30 +328,34 @@ class _BubbleState extends State<_Bubble> with SingleTickerProviderStateMixin {
                     Text(
                       l.speaker.toUpperCase(),
                       style: const TextStyle(
-                        color: ChachaColors.yellow,
+                        color: Color(0xFF1748C2),
                         fontSize: 9.5,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 1,
+                        shadows: [],
                       ),
                     ),
                     const SizedBox(height: 1),
                     Text(
                       l.lingala,
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF14233F),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
                         height: 1.2,
+                        shadows: [],
                       ),
                     ),
                     if (l.french.isNotEmpty)
                       Text(
                         l.french,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.75),
-                          fontSize: 11.5,
+                        style: const TextStyle(
+                          color: Color(0xB314233F),
+                          fontSize: 12,
                           fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w700,
                           height: 1.25,
+                          shadows: [],
                         ),
                       ),
                   ],
@@ -375,7 +371,8 @@ class _BubbleState extends State<_Bubble> with SingleTickerProviderStateMixin {
 
 // ------------------------------------------------------ la dernière ligne droite
 
-/// Les mois défilent jusqu'au 30 juin 2027 : le mois en grand, les jours qui restent.
+/// Les mois défilent jusqu'au 30 juin 2027 : une page de calendrier qui se tourne à chaque mois, les jours
+/// qui restent en grand, et un rail où l'avion avance vers le 30 juin. En 2027, le panneau passe à l'or.
 class FinaleCountdown extends StatelessWidget {
   const FinaleCountdown({super.key, required this.hud});
 
@@ -392,68 +389,297 @@ class FinaleCountdown extends StatelessWidget {
     final small = MediaQuery.sizeOf(context).height < 500;
     return Transform.translate(
       offset: Offset(0, small ? 34 : 0),
-      child: Transform.scale(scale: small ? 0.82 : 1, child: _box(month, year, days, k)),
+      child: Transform.scale(scale: small ? 0.86 : 1, child: _box(month, year, days, k)),
     );
   }
 
   Widget _box(String month, int year, int days, double k) {
-    return Glass(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-      tint: const Color(0x55001433),
-      child: SizedBox(
-        width: 250,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 380),
-              transitionBuilder: (child, a) => SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, 0.6),
-                  end: Offset.zero,
-                ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)),
-                child: FadeTransition(opacity: a, child: child),
-              ),
-              child: Text(
-                '${month.toUpperCase()} $year',
-                key: ValueKey(month),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.5,
-                  height: 1.1,
-                ),
+    final gold = year >= 2027;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Le passage en 2027 : un ruban rouge « Bonne année » le temps du mois de janvier.
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 500),
+          transitionBuilder: (c, a) => ScaleTransition(
+            scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+            child: c,
+          ),
+          child: gold && month == 'janvier'
+              ? const Padding(
+                  key: ValueKey('bonne'),
+                  padding: EdgeInsets.only(bottom: 6),
+                  child: GamePanel(
+                    colors: GamePanel.war,
+                    edge: GamePanel.warEdge,
+                    radius: 999,
+                    padding: EdgeInsets.fromLTRB(14, 4, 14, 5),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.celebration_rounded, color: Colors.white, size: 16),
+                        SizedBox(width: 6),
+                        Text(
+                          'Bonne année 2027 !',
+                          style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(key: ValueKey('rien')),
+        ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 600),
+          child: GamePanel(
+            key: ValueKey(gold),
+            colors: gold ? GamePanel.gold : GamePanel.blue,
+            edge: gold ? GamePanel.goldEdge : GamePanel.blueEdge,
+            padding: const EdgeInsets.fromLTRB(9, 8, 14, 10),
+            child: SizedBox(
+              width: 290,
+              child: Row(
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 420),
+                    transitionBuilder: (child, a) => AnimatedBuilder(
+                      animation: a,
+                      builder: (_, c) => Transform(
+                        alignment: Alignment.topCenter,
+                        transform: Matrix4.identity()
+                          ..setEntry(3, 2, 0.002)
+                          ..rotateX((1 - a.value) * math.pi / 2),
+                        child: c,
+                      ),
+                      child: child,
+                    ),
+                    child: _CalendarPage(key: ValueKey('$month $year'), month: month, year: year),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Text(
+                              days > 0 ? 'J-$days' : 'JOUR J',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 30,
+                                height: 1,
+                                fontWeight: FontWeight.w900,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Flexible(
+                              child: Text(
+                                'avant le\n30 juin 2027',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 7),
+                        _CountRail(k: k, gold: gold),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              days > 0 ? 'J-$days avant le 30 juin 2027' : 'Le 30 juin 2027',
-              style: const TextStyle(color: ChachaColors.yellow, fontSize: 12.5, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: SizedBox(
-                height: 6,
-                child: Stack(
-                  children: [
-                    Container(color: Colors.white.withValues(alpha: 0.15)),
-                    FractionallySizedBox(
-                      widthFactor: k,
-                      heightFactor: 1,
-                      child: Container(
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Une page de calendrier en relief : deux anneaux, le mois sur une bande rouge, l'année en grand.
+class _CalendarPage extends StatelessWidget {
+  const _CalendarPage({super.key, required this.month, required this.year});
+
+  final String month;
+  final int year;
+
+  static const _short = {
+    'janvier': 'JANV',
+    'février': 'FÉVR',
+    'mars': 'MARS',
+    'avril': 'AVRIL',
+    'mai': 'MAI',
+    'juin': 'JUIN',
+    'juillet': 'JUIL',
+    'août': 'AOÛT',
+    'septembre': 'SEPT',
+    'octobre': 'OCT',
+    'novembre': 'NOV',
+    'décembre': 'DÉC',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 62,
+      height: 66,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            top: 4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xFF8FA6C8),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: const [BoxShadow(color: Color(0x44000000), blurRadius: 4, offset: Offset(0, 2))],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFFFFFFFF), Color(0xFFE6EDF9)],
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      Container(
+                        height: 22,
+                        alignment: Alignment.center,
                         decoration: const BoxDecoration(
-                          gradient: LinearGradient(colors: [ChachaColors.sky, ChachaColors.yellow, ChachaColors.red]),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFFFF6B6B), Color(0xFFD62839)],
+                          ),
+                        ),
+                        child: Text(
+                          _short[month] ?? month.toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1,
+                            shadows: [Shadow(color: Color(0x88000000), offset: Offset(0, 1))],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            '$year',
+                            style: const TextStyle(
+                              color: Color(0xFF14233F),
+                              fontSize: 19,
+                              fontWeight: FontWeight.w900,
+                              shadows: [],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          // Les deux anneaux du calendrier.
+          for (final x in [16.0, 40.0])
+            Positioned(
+              left: x,
+              top: 0,
+              child: Container(
+                width: 6,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF3B4A6B),
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(color: Colors.white, width: 1),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Le rail du compte à rebours : il se remplit de couleur et le petit avion avance vers le 30 juin.
+class _CountRail extends StatelessWidget {
+  const _CountRail({required this.k, required this.gold});
+
+  final double k;
+  final bool gold;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 18,
+      child: LayoutBuilder(
+        builder: (_, box) {
+          final w = box.maxWidth;
+          final x = (w - 18) * k;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 4,
+                height: 11,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: gold ? const Color(0xFF8A4E00) : const Color(0xFF0B2A7E),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 1.5,
+                top: 5.5,
+                height: 8,
+                width: math.max(8, x + 12),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    gradient: LinearGradient(
+                      colors: gold
+                          ? const [Color(0xFFFFFFFF), Color(0xFFFFF1A0)]
+                          : const [Color(0xFF7FD3FF), Color(0xFFFFE680)],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: x - 1,
+                top: -1,
+                child: Transform.rotate(
+                  angle: math.pi / 2,
+                  child: const Icon(
+                    Icons.flight_rounded,
+                    color: Colors.white,
+                    size: 20,
+                    shadows: [Shadow(color: Color(0xAA001040), offset: Offset(0, 1.5), blurRadius: 2)],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -478,7 +704,6 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
   late final _clock = AnimationController(vsync: this, duration: const Duration(minutes: 3))
     ..value = (widget.game.phaseTime / 180).clamp(0.0, 1.0)
     ..forward();
-  final _scroll = ScrollController();
   bool _bilan = false;
   int _cheered = -1;
 
@@ -491,21 +716,40 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
     'Vive le pays de Kasa-Vubu !',
   ];
 
-  /// Le message au pays ; ce qui est entre ** s'écrit en gras.
-  late final _segments = _parse(
-    '**$_years ans** de parcours pour le Congo.\n\n'
-    'Le Congo va s\'élever. **Le Congo est un pays fort**, et nos enfants doivent le savoir.\n\n'
-    'La puissance d\'un pays ne réside pas seulement dans sa géographie, mais dans la mentalité de sa population '
-    'et de sa jeunesse : bâtir un Congo **dans l\'unité et dans l\'amour**, afin qu\'il soit prospère.\n\n'
-    'Nos divergences politiques et ethniques doivent être bannies, pour que nous développions le Congo ensemble. '
-    '**Nous n\'avons qu\'un seul pays.**\n\n'
-    'Merci au pilote **${pilotName.value ?? 'qui nous a conduits'}**${pilotName.value == null ? '' : ' qui nous a conduits'}. '
-    'Merci à tout le monde. Merci au **Dieu Tout-Puissant** qui nous a protégés.',
-  );
+  /// Le message au pays ; ce qui est entre ** s'écrit en gras. Il passe paragraphe par paragraphe, comme des pages.
+  late final _pages = [
+    for (final p
+        in ('**$_years ans** de parcours pour le Congo.\n\n'
+                'Le Congo va s\'élever. **Le Congo est un pays fort**, et nos enfants doivent le savoir.\n\n'
+                'La puissance d\'un pays ne réside pas seulement dans sa géographie, mais dans la mentalité de sa population '
+                'et de sa jeunesse : bâtir un Congo **dans l\'unité et dans l\'amour**, afin qu\'il soit prospère.\n\n'
+                'Nos divergences politiques et ethniques doivent être bannies, pour que nous développions le Congo ensemble. '
+                '**Nous n\'avons qu\'un seul pays.**\n\n'
+                'Merci au pilote **${pilotName.value ?? 'qui nous a conduits'}**${pilotName.value == null ? '' : ' qui nous a conduits'}. '
+                'Merci à tout le monde. Merci au **Dieu Tout-Puissant** qui nous a protégés.')
+            .split('\n\n'))
+      _parse(p),
+  ];
 
-  late final int _length = _segments.fold(0, (n, s) => n + s.$1.length);
-  double get _messageEnd => _messageAt + _length / _typing;
-  double get _cheersAt => _messageEnd + 2.5;
+  /// Le temps de lire une page une fois écrite, avant la suivante.
+  static const _hold = 1.8;
+
+  late final List<int> _lengths = [for (final p in _pages) p.fold(0, (n, s) => n + s.$1.length)];
+
+  /// Le moment où chaque page commence à s'écrire, et celui où le message est fini.
+  late final List<double> _starts = () {
+    final out = <double>[];
+    var at = _messageAt;
+    for (final l in _lengths) {
+      out.add(at);
+      at += l / _typing + _hold;
+    }
+    out.add(at);
+    return out;
+  }();
+
+  double get _messageEnd => _starts.last;
+  double get _cheersAt => _messageEnd + 0.8;
   double get _doneAt => _cheersAt + cheers.length * _cheerGap + 1.5;
 
   static List<(String, bool)> _parse(String text) {
@@ -532,7 +776,6 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
       }
     }
     if (e >= _doneAt && !_bilan) setState(() => _bilan = true);
-    if (_scroll.hasClients && e < _messageEnd + 0.5) _scroll.jumpTo(_scroll.position.maxScrollExtent);
   }
 
   /// La fête attend la fin des trois messages de la cabine, juste après l'atterrissage.
@@ -543,7 +786,6 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
   @override
   void dispose() {
     _clock.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -563,90 +805,54 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
         final cheering = e >= _cheersAt;
         final cheer = cheering ? ((e - _cheersAt) / _cheerGap).floor().clamp(0, cheers.length - 1) : -1;
         final cheerT = cheering ? ((e - _cheersAt) % _cheerGap) / _cheerGap : 0.0;
+        var page = 0;
+        while (page < _pages.length - 1 && e >= _starts[page + 1]) {
+          page++;
+        }
         return Stack(
           children: [
             Align(
               alignment: Alignment.bottomRight,
-              child: TextButton.icon(
-                onPressed: () => setState(() => _bilan = true),
-                icon: const Icon(Icons.skip_next_rounded, color: Colors.white),
-                label: const Text('Passer', style: TextStyle(color: Colors.white)),
-              ),
-            ),
-            // Le président en fonction à l'arrivée, avec sa photo, dès que le message commence.
-            if (message > 0)
-              Align(
-                alignment: Alignment.bottomLeft,
-                child: Opacity(
-                  opacity: message,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 0, 12),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 52,
-                          height: 52,
-                          padding: const EdgeInsets.all(2.5),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(colors: [Color(0xFFFFF1A8), Color(0xFFE0A100), Color(0xFFFFD34D)]),
-                          ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              archivePhotos['president']!.asset,
-                              fit: BoxFit.cover,
-                              alignment: const Alignment(0, -0.6),
-                              errorBuilder: (_, _, _) => const ColoredBox(color: Color(0x33FFFFFF)),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Félix Tshisekedi',
-                              style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900),
-                            ),
-                            Text(
-                              'Président de la République',
-                              style: TextStyle(color: ChachaColors.yellow, fontSize: 11, fontWeight: FontWeight.w700),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 0, 14, 12),
+                child: GlassButton(
+                  onTap: () => setState(() => _bilan = true),
+                  radius: 999,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Passer', style: TextStyle(fontSize: 14)),
+                      SizedBox(width: 4),
+                      Icon(Icons.fast_forward_rounded, size: 18),
+                    ],
                   ),
                 ),
               ),
+            ),
             Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
+                constraints: const BoxConstraints(maxWidth: 600),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (title > 0)
                       Transform.scale(
                         scale: title,
-                        child: _Title(count: count, compact: compact, birthday: _in(_titleAt + 2.4)),
+                        child: _Title(count: count, compact: compact, birthday: _in(_titleAt + 2.4), spin: e),
                       ),
                     if (message > 0 && !cheering)
                       Flexible(
                         child: Padding(
-                          padding: const EdgeInsets.only(top: 12),
+                          padding: const EdgeInsets.only(top: 10),
                           child: Transform.translate(
-                            offset: Offset(0, (1 - Curves.easeOutCubic.transform(message)) * 30),
-                            child: Glass(
-                              tint: const Color(0x66001433),
-                              padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.5),
-                                child: SingleChildScrollView(
-                                  controller: _scroll,
-                                  child: _typed(((e - _messageAt) * _typing).floor()),
-                                ),
+                            offset: Offset(0, (1 - Curves.easeOutCubic.transform(message)) * 40),
+                            child: Opacity(
+                              opacity: message,
+                              child: _MessageCard(
+                                page: page,
+                                pages: _pages.length,
+                                child: _typed(_pages[page], ((e - _starts[page]) * _typing).floor(), _lengths[page]),
                               ),
                             ),
                           ),
@@ -654,18 +860,25 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
                       ),
                     if (cheering)
                       Padding(
-                        padding: const EdgeInsets.only(top: 18),
+                        padding: const EdgeInsets.only(top: 16),
                         child: Transform.scale(
                           scale: 0.6 + 0.4 * Curves.elasticOut.transform((cheerT * 2.2).clamp(0.0, 1.0)),
-                          child: Text(
-                            cheers[cheer],
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: ChachaColors.yellow,
-                              fontSize: 40,
-                              fontWeight: FontWeight.w900,
-                              height: 1.1,
-                              shadows: [Shadow(color: Color(0xAA000000), blurRadius: 18)],
+                          child: GamePanel(
+                            key: ValueKey(cheer),
+                            colors: GamePanel.gold,
+                            edge: GamePanel.goldEdge,
+                            radius: 999,
+                            padding: const EdgeInsets.fromLTRB(26, 8, 26, 10),
+                            child: Text(
+                              cheers[cheer],
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 34,
+                                fontWeight: FontWeight.w900,
+                                height: 1.1,
+                                shadows: [Shadow(color: Color(0xAA6A3A00), offset: Offset(0, 2.5))],
+                              ),
                             ),
                           ),
                         ),
@@ -680,101 +893,327 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
     );
   }
 
-  /// Le message tapé lettre après lettre, avec un curseur qui clignote.
-  Widget _typed(int shown) {
+  /// Une page du message, tapée lettre après lettre, avec un curseur qui clignote.
+  Widget _typed(List<(String, bool)> segments, int shown, int length) {
     final spans = <TextSpan>[];
     var left = math.max(0, shown);
-    for (final (text, bold) in _segments) {
-      if (left <= 0) break;
+    for (final (text, bold) in segments) {
       final part = text.substring(0, math.min(left, text.length));
+      final rest = text.substring(part.length);
       left -= part.length;
-      spans.add(
-        TextSpan(
-          text: part,
-          style: bold ? const TextStyle(fontWeight: FontWeight.w900, color: ChachaColors.yellow) : null,
-        ),
-      );
+      final style = bold ? const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFD62839)) : null;
+      spans.add(TextSpan(text: part, style: style));
+      // Le reste est déjà là, invisible : la carte garde sa taille pendant que la page s'écrit.
+      if (rest.isNotEmpty) {
+        spans.add(
+          TextSpan(
+            text: rest,
+            style: (style ?? const TextStyle()).copyWith(color: const Color(0x00000000)),
+          ),
+        );
+      }
     }
-    final typing = shown < _length;
-    if (typing && (_elapsed * 2).floor().isEven) {
-      spans.add(
+    if (shown < length && (_elapsed * 2).floor().isEven) {
+      spans.insert(
+        spans.indexWhere((s) => s.style?.color == const Color(0x00000000)).clamp(0, spans.length),
         const TextSpan(
           text: '▍',
-          style: TextStyle(color: ChachaColors.yellow),
+          style: TextStyle(color: Color(0xFF1748C2)),
         ),
       );
     }
     return Text.rich(
       TextSpan(children: spans),
-      style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.45, fontWeight: FontWeight.w500),
+      style: const TextStyle(
+        color: Color(0xFF14233F),
+        fontSize: 16,
+        height: 1.4,
+        fontWeight: FontWeight.w700,
+        shadows: [],
+      ),
     );
   }
 }
 
+/// La carte blanche du message : le président en tête, sa photo dans un anneau doré, et les pages en points.
+class _MessageCard extends StatelessWidget {
+  const _MessageCard({required this.page, required this.pages, required this.child});
+
+  final int page, pages;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GamePanel(
+      colors: GamePanel.white,
+      edge: GamePanel.whiteEdge,
+      padding: const EdgeInsets.fromLTRB(14, 10, 18, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.all(2.5),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(colors: [Color(0xFFFFF1A8), Color(0xFFE0A100), Color(0xFFFFD34D)]),
+                  boxShadow: [BoxShadow(color: Color(0x55000000), offset: Offset(0, 2))],
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    archivePhotos['president']!.asset,
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0, -0.6),
+                    errorBuilder: (_, _, _) => const ColoredBox(color: Color(0x33000000)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Félix Tshisekedi',
+                      style: TextStyle(
+                        color: Color(0xFF14233F),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w900,
+                        shadows: [],
+                      ),
+                    ),
+                    Text(
+                      'PRÉSIDENT DE LA RÉPUBLIQUE',
+                      style: TextStyle(
+                        color: Color(0xFF1748C2),
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.2,
+                        shadows: [],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Les pages du message : la page en cours s'allonge.
+              for (var i = 0; i < pages; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  margin: const EdgeInsets.only(left: 4),
+                  width: i == page ? 18 : 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: i <= page ? const Color(0xFFF5A800) : const Color(0x3314233F),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 350),
+            transitionBuilder: (c, a) => FadeTransition(
+              opacity: a,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0.08, 0), end: Offset.zero).animate(a),
+                child: c,
+              ),
+            ),
+            child: KeyedSubtree(key: ValueKey(page), child: child),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// « 67 ans d'indépendance » : un sceau doré qui compte jusqu'à 67 devant des rayons qui tournent,
+/// la date sur un ruban rouge, puis « Joyeux anniversaire, Congo ! ». Il rapetisse quand le message arrive.
 class _Title extends StatelessWidget {
-  const _Title({required this.count, required this.compact, required this.birthday});
+  const _Title({required this.count, required this.compact, required this.birthday, required this.spin});
 
   final int count;
   final double compact;
   final double birthday;
+  final double spin;
 
   @override
   Widget build(BuildContext context) {
-    final big = 96 - 52 * compact;
+    final seal = 118 - 62 * compact;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          '30 JUIN 2027 · KINSHASA',
-          style: TextStyle(
-            color: ChachaColors.yellow,
-            fontSize: 14 - 3 * compact,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 3,
+        Transform.scale(
+          scale: 1 - 0.2 * compact,
+          child: const GamePanel(
+            colors: GamePanel.war,
+            edge: GamePanel.warEdge,
+            radius: 999,
+            padding: EdgeInsets.fromLTRB(14, 3, 14, 4),
+            child: Text(
+              '30 JUIN 2027 · KINSHASA',
+              style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w900, letterSpacing: 2),
+            ),
           ),
         ),
+        SizedBox(height: 6 - 3 * compact),
         Row(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
           children: [
-            Text(
-              '$count',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: big,
-                fontWeight: FontWeight.w900,
-                height: 1,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                shadows: const [Shadow(color: Color(0xAA000000), blurRadius: 24)],
+            SizedBox(
+              width: seal,
+              height: seal,
+              child: CustomPaint(
+                painter: _SealPainter(spin),
+                child: Center(
+                  child: Text(
+                    '$count',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: seal * 0.42,
+                      fontWeight: FontWeight.w900,
+                      height: 1,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      shadows: const [Shadow(color: Color(0xAA6A3A00), offset: Offset(0, 3))],
+                    ),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            Text(
-              'ans\nd\'indépendance',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 22 - 6 * compact,
-                fontWeight: FontWeight.w900,
-                height: 1.05,
-              ),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'ANS',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 34 - 14 * compact,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    shadows: const [Shadow(color: Color(0xAA001040), offset: Offset(0, 2.5), blurRadius: 3)],
+                  ),
+                ),
+                Text(
+                  'D\'INDÉPENDANCE',
+                  style: TextStyle(
+                    color: ChachaColors.yellow,
+                    fontSize: 20 - 7 * compact,
+                    height: 1.1,
+                    fontWeight: FontWeight.w900,
+                    shadows: const [Shadow(color: Color(0xAA001040), offset: Offset(0, 2), blurRadius: 3)],
+                  ),
+                ),
+              ],
             ),
           ],
         ),
         if (birthday > 0 && compact < 1)
           Opacity(
             opacity: birthday * (1 - compact),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Joyeux anniversaire, Congo !',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 18, fontWeight: FontWeight.w800),
+            child: Transform.scale(
+              scale: 0.8 + 0.2 * Curves.easeOutBack.transform(birthday),
+              child: const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: GamePanel(
+                  colors: GamePanel.white,
+                  edge: GamePanel.whiteEdge,
+                  radius: 999,
+                  padding: EdgeInsets.fromLTRB(16, 5, 16, 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.cake_rounded, color: Color(0xFFD62839), size: 20),
+                      SizedBox(width: 7),
+                      Text(
+                        'Joyeux anniversaire, Congo !',
+                        style: TextStyle(
+                          color: Color(0xFF14233F),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          shadows: [],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
       ],
     );
   }
+}
+
+/// Le sceau doré : des rayons qui tournent doucement derrière, la tranche, le disque bombé et son anneau.
+class _SealPainter extends CustomPainter {
+  _SealPainter(this.spin);
+
+  final double spin;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final o = s.center(Offset.zero);
+    final r = s.width / 2;
+    // Les rayons de lumière, une branche sur deux.
+    c.save();
+    c.translate(o.dx, o.dy);
+    c.rotate(spin * 0.35);
+    final ray = Paint()..color = const Color(0x55FFE680);
+    for (var i = 0; i < 12; i++) {
+      final a = i * math.pi / 6;
+      c.drawPath(
+        Path()
+          ..moveTo(0, 0)
+          ..lineTo(math.cos(a - 0.12) * r, math.sin(a - 0.12) * r)
+          ..lineTo(math.cos(a + 0.12) * r, math.sin(a + 0.12) * r)
+          ..close(),
+        ray,
+      );
+    }
+    c.restore();
+    final d = r * 0.72;
+    c.drawCircle(o + Offset(0, r * 0.07), d, Paint()..color = const Color(0xFF8A4E00));
+    c.drawCircle(
+      o,
+      d,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.3, -0.45),
+          radius: 1.05,
+          colors: [Color(0xFFFFF1A0), Color(0xFFF5B818), Color(0xFFD98000)],
+          stops: [0, 0.55, 1],
+        ).createShader(Rect.fromCircle(center: o, radius: d)),
+    );
+    c.drawCircle(
+      o,
+      d * 0.8,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.2, r * 0.03)
+        ..color = const Color(0x998A4E00),
+    );
+    c.drawCircle(
+      o,
+      d,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(2, r * 0.05)
+        ..color = Colors.white,
+    );
+    c.drawOval(
+      Rect.fromCenter(center: o + Offset(-d * 0.3, -d * 0.5), width: d * 0.7, height: d * 0.28),
+      Paint()..color = const Color(0x66FFFFFF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SealPainter old) => old.spin != spin;
 }
 
 /// Le cri du pilote dans le nuage noir (« Mama nanga ! ») : une bulle de jeu dorée qui saute au-dessus de l'avion.

@@ -2266,17 +2266,18 @@ class ChachaGame extends FlameGame {
           planeY += (_h * 0.45 - planeY) * dt;
         }
         if (phaseTime % 1.6 < dt) _confetti();
-        if (phaseTime % 0.3 < dt) {
+        // Les cadeaux descendent doucement sous leurs parachutes, en se balançant.
+        if (phaseTime % 0.5 < dt) {
           _gifts.add(
             _Particle(
               _rng.nextDouble() * _w,
-              -30,
+              -60 * _unit,
               0,
-              (90 + _rng.nextDouble() * 80) * _unit,
-              9,
+              (55 + _rng.nextDouble() * 45) * _unit,
+              _rng.nextDouble() * 4,
               Colors.white,
-              (14 + _rng.nextDouble() * 10) * _unit,
-            )..rot = _rng.nextDouble(),
+              (11 + _rng.nextDouble() * 6) * _unit,
+            )..rot = _rng.nextDouble() * 6,
           );
         }
     }
@@ -7797,9 +7798,10 @@ class ChachaGame extends FlameGame {
     _bombs.removeWhere((b) => b.life <= 0 || b.y > _h + 40);
     for (final g in _gifts) {
       g.y += g.vy * dt;
-      g.rot += dt * 1.5;
+      g.rot += dt * 1.6;
+      g.x += math.cos(g.rot) * 14 * _unit * dt;
     }
-    _gifts.removeWhere((g) => g.y > _h + 60);
+    _gifts.removeWhere((g) => g.y > _h + 80 * _unit);
     _updateVolcanoHeat(dt);
     _updateRiver(dt, move);
     _peace = math.max(0, _peace - dt);
@@ -8347,7 +8349,7 @@ class ChachaGame extends FlameGame {
     }
 
     for (final g in _gifts) {
-      Scenery.gift(canvas, Offset(g.x, g.y), g.size, math.sin(g.rot) * 0.4);
+      Scenery.gift(canvas, Offset(g.x, g.y), g.size, math.sin(g.rot) * 0.22, style: (g.life * 7).floor());
     }
     for (final sh in _shells) {
       if (sh.wait > 0) continue;

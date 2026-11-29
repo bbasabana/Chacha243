@@ -449,9 +449,22 @@ class _Hud extends StatelessWidget {
               ),
             ),
             if (hud.finale)
-              Align(
-                alignment: const Alignment(0, -0.58),
-                child: FinaleCountdown(hud: hud),
+              // Quand une fiche ou une annonce passe à droite, le compte à rebours glisse vers la gauche.
+              ListenableBuilder(
+                listenable: Listenable.merge([game.card, game.banner, game.radio, game.planeCard]),
+                builder: (_, _) {
+                  final busy =
+                      game.card.value != null ||
+                      game.banner.value != null ||
+                      game.radio.value != null ||
+                      game.planeCard.value != null;
+                  return AnimatedAlign(
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutCubic,
+                    alignment: busy ? const Alignment(-0.62, -0.58) : const Alignment(0, -0.58),
+                    child: FinaleCountdown(hud: hud),
+                  );
+                },
               ),
             Align(
               alignment: Alignment.topRight,
@@ -594,12 +607,16 @@ class _Hud extends StatelessWidget {
             // À droite : l'avion attend sur la piste, à gauche, et on le voit en entier.
             if (p == FlightPhase.ready)
               Align(
-                alignment: Alignment.topRight,
+                // Au premier vol, le panneau se met à droite pour laisser voir l'avion ; après une reprise,
+                // le plein se fait au milieu, au-dessus de la piste, pour voir le camion arriver.
+                alignment: hud.firstFlight || game.stranded ? Alignment.topRight : Alignment.topCenter,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 62),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment: hud.firstFlight || game.stranded
+                        ? CrossAxisAlignment.end
+                        : CrossAxisAlignment.center,
                     children: [
                       // Un message de la tour prend la place du panneau, le temps de le lire : jamais collés.
                       ListenableBuilder(
@@ -1162,31 +1179,6 @@ class _BumpState extends State<_Bump> with SingleTickerProviderStateMixin {
 }
 
 /// Une pastille ronde en relief, avec son icône : qui parle (la tour, le commandant, la rue…).
-class _Badge extends StatelessWidget {
-  const _Badge(this.icon, {this.color = Colors.white, this.ink = const Color(0xFF1748C2), this.size = 30});
-
-  final IconData icon;
-  final Color color, ink;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color.lerp(color, Colors.white, 0.35)!, color],
-      ),
-      border: Border.all(color: Colors.white, width: 1.8),
-      boxShadow: [BoxShadow(color: Color.lerp(color, Colors.black, 0.55)!, offset: const Offset(0, 2))],
-    ),
-    child: Icon(icon, size: size * 0.56, color: ink),
-  );
-}
-
 /// La tour de contrôle parle : lingala en grand, traduction dessous, et le choix de l'escale.
 class _RadioView extends StatelessWidget {
   const _RadioView({super.key, required this.call, required this.game});
@@ -1221,7 +1213,7 @@ class _RadioView extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _Badge(Icons.cell_tower_rounded, size: 34),
+                const GameBadge(Icons.cell_tower_rounded, size: 34),
                 const SizedBox(width: 9),
                 Flexible(
                   child: Column(
@@ -1504,7 +1496,7 @@ class _SceneBubble extends StatelessWidget {
 
   final SceneLine line;
 
-  static const _white = [Color(0xFFFFFFFF), Color(0xFFF1F5FC), Color(0xFFDCE6F7)];
+  static const _white = GamePanel.white;
   static const _navy = [Color(0xFF3B4A6B), Color(0xFF26324D), Color(0xFF1A2440)];
 
   @override
@@ -1552,7 +1544,7 @@ class _SceneBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Badge(sign, color: badge, ink: badge == Colors.white ? edge : const Color(0xFF0B1B3A), size: 32),
+            GameBadge(sign, color: badge, ink: badge == Colors.white ? edge : const Color(0xFF0B1B3A), size: 32),
             const SizedBox(width: 10),
             Flexible(
               child: DefaultTextStyle.merge(
@@ -1658,98 +1650,117 @@ class _StoryCardView extends StatelessWidget {
 
   final StoryCard card;
 
+  static const _navy = [Color(0xFF3B4A6B), Color(0xFF26324D), Color(0xFF1A2440)];
+
+  /// Le début de l'explication, coupé à la fin d'une phrase : deux ou trois lignes, pas un paragraphe.
+  static String _short(String text, [int max = 150]) {
+    if (text.length <= max) return text;
+    final ends = RegExp(r'[.!?…»](\s|$)').allMatches(text).map((m) => m.start + 1).toList();
+    final cut = ends.lastWhere((e) => e <= max, orElse: () => ends.isEmpty ? -1 : ends.first);
+    if (cut > 40 && cut <= max + 60) return text.substring(0, cut).trim();
+    final space = text.lastIndexOf(' ', max);
+    return '${text.substring(0, space > 0 ? space : max).trim()}…';
+  }
+
   @override
   Widget build(BuildContext context) {
     final e = card.event;
-    final (label, color) = switch (e.kind) {
-      EventKind.glory => ('MOMENT DE GLOIRE', ChachaColors.yellow),
+    final (label, List<Color> colors, Color edge, IconData sign) = switch (e.kind) {
+      EventKind.glory => ('MOMENT DE GLOIRE', GamePanel.gold, GamePanel.goldEdge, Icons.emoji_events_rounded),
       // « Boyebi ke… » : savez-vous que… Plus parlant que « moment marquant ».
-      EventKind.life => (Lingala.boyebiKe, ChachaColors.yellow),
-      EventKind.obstacle => ('MOMENT DIFFICILE', Color(0xFFFF7A7A)),
-      EventKind.memory => ('RECUEILLEMENT', Colors.white),
+      EventKind.life => (Lingala.boyebiKe, GamePanel.blue, GamePanel.blueEdge, Icons.lightbulb_rounded),
+      EventKind.obstacle => ('MOMENT DIFFICILE', GamePanel.war, GamePanel.warEdge, Icons.warning_rounded),
+      EventKind.memory => ('RECUEILLEMENT', _navy, const Color(0xFF0B1120), Icons.local_florist_rounded),
     };
     final tag = e.tag ?? card.label ?? (card.caught ? label : 'MÉDAILLON MANQUÉ');
-    // Une longue explication : la fiche s'élargit au lieu de grandir vers le bas.
-    final long = e.text.length > 180;
+    final photo = archivePhotos[e.photo];
+    final hasPhoto = photo != null && photo.visible;
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: long ? 400 : 300),
-      child: Glass(
-        tint: const Color(0x4D001433),
-        padding: const EdgeInsets.fromLTRB(14, 9, 14, 11),
-        child: Column(
+      constraints: const BoxConstraints(maxWidth: 380),
+      child: GamePanel(
+        colors: colors,
+        edge: edge,
+        padding: const EdgeInsets.fromLTRB(10, 8, 12, 10),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    tag,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: tag == Lingala.boyebiKe ? 13 : 9.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.1,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${e.date} · ${e.city}',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            if (hasPhoto)
+              Padding(
+                padding: const EdgeInsets.only(right: 10, top: 2),
+                child: switch (archivePhotos[e.photo2]) {
+                  final ArchivePhoto p2? when p2.visible => _Slides(photos: [photo, p2]),
+                  _ => _Thumb(photo: photo),
+                },
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(right: 9, top: 2),
+                child: GameBadge(sign, color: Colors.white, ink: edge, size: 34),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // L'étiquette du moment, puis la date et le lieu.
+                  Row(
                     children: [
-                      Text(
-                        e.title,
-                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900),
-                      ),
-                      // Toute l'explication, pour que les enfants comprennent ce qui s'est passé (jamais le nom du son).
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [BoxShadow(color: edge, offset: const Offset(0, 1.5))],
+                        ),
                         child: Text(
-                          e.text,
-                          maxLines: 9,
-                          overflow: TextOverflow.ellipsis,
+                          tag,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            fontSize: long ? 11.5 : 12.5,
-                            height: 1.3,
-                            fontWeight: FontWeight.w500,
+                            color: edge,
+                            fontSize: tag == Lingala.boyebiKe ? 12 : 9.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1,
+                            shadows: const [],
                           ),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          '${e.date} · ${e.city}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
                         ),
                       ),
                     ],
                   ),
-                ),
-                if (archivePhotos[e.photo] case final ArchivePhoto p when p.visible) ...[
-                  const SizedBox(width: 12),
-                  if (archivePhotos[e.photo2] case final ArchivePhoto p2? when p2.visible)
-                    _Slides(photos: [p, p2])
-                  else
-                    _Thumb(photo: p),
+                  const SizedBox(height: 4),
+                  Text(
+                    e.title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      height: 1.15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  // Le cœur de l'histoire, en deux ou trois lignes : ce qui s'est passé (jamais le nom du son).
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      _short(e.text),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ],
-              ],
+              ),
             ),
           ],
         ),
@@ -2276,6 +2287,114 @@ class _TakeoffPanel extends StatelessWidget {
     );
   }
 
+  /// Après une reprise : un panneau court, au milieu, au-dessus de la piste. La jauge monte pendant que le camion
+  /// pompe, et la piste reste libre : on voit le camion arriver, brancher son tuyau et repartir.
+  Widget _refuelPanel() {
+    final step = hud.refuel;
+    final enough = hud.fuel >= 50;
+    final (IconData icon, String text) = switch (step) {
+      1 => (Icons.local_shipping_rounded, 'Le camion-citerne arrive'),
+      2 => (Icons.local_gas_station_rounded, 'Le kérosène coule dans le réservoir'),
+      _ => (Icons.check_circle_rounded, 'Plein fait · le camion repart'),
+    };
+    return SizedBox(
+      width: 430,
+      child: GamePanel(
+        padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.white, width: 1.5),
+                    boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 3, offset: Offset(0, 1.5))],
+                  ),
+                  child: SizedBox(width: 30, height: 20, child: CustomPaint(painter: FlagPainter(hud.flag))),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(hud.airport.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: _caps),
+                ),
+                _JourneyChip(year: hud.year),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const SizedBox(width: 30, height: 36, child: CustomPaint(painter: JerrycanPainter())),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _FuelRail(fuel: hud.fuel, filling: step == 2),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              transitionBuilder: (c, a) => FadeTransition(
+                opacity: a,
+                child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(a), child: c),
+              ),
+              child: step == 0 && hud.fuel < 99
+                  ? Row(
+                      key: const ValueKey('acheter'),
+                      children: [
+                        GlassButton(
+                          onTap: game.buyFuel,
+                          tint: const Color(0xFFF5A800),
+                          radius: 999,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.local_gas_station_rounded, size: 18),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Faire le plein · ${_cash(game.fuelBill)} ${hud.currency}',
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Tu as ${_cash(hud.money)} ${hud.currency}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    )
+                  : step > 0
+                  ? Row(
+                      key: ValueKey(step),
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icon, color: ChachaColors.yellow, size: 20),
+                        const SizedBox(width: 7),
+                        Text(
+                          text,
+                          style: const TextStyle(color: ChachaColors.yellow, fontSize: 14, fontWeight: FontWeight.w900),
+                        ),
+                      ],
+                    )
+                  : const SizedBox.shrink(key: ValueKey('plein')),
+            ),
+            if (step == 0 && enough) ...[
+              const SizedBox(height: 8),
+              const _TurboHint(text: 'Maintiens TURBO pour décoller', active: true),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!hud.firstFlight && game.stranded) return _stranded();
@@ -2297,6 +2416,7 @@ class _TakeoffPanel extends StatelessWidget {
     }
     final first = hud.firstFlight;
     final refuel = !first && (hud.fuel < 99 || hud.refuel > 0);
+    if (refuel) return _refuelPanel();
     return SizedBox(
       width: 440,
       child: GamePanel(
@@ -2659,6 +2779,182 @@ class _JourneyLine extends StatelessWidget {
       ],
     );
   }
+}
+
+/// L'année et ce qu'il reste jusqu'en 2027, en une pastille dorée.
+class _JourneyChip extends StatelessWidget {
+  const _JourneyChip({required this.year});
+
+  final double year;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = (2027.5 - year).clamp(0, 67).round();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 3, 4, 3),
+      decoration: BoxDecoration(
+        color: const Color(0x330B2A7E),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0x88FFFFFF), width: 1.5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${year.floor()}',
+            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900, height: 1.1),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFFFD84A), Color(0xFFD98000)],
+              ),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '2027 · $left ans',
+              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// La jauge du plein, en long : un rail en relief, le kérosène ambré qui avance avec des reflets qui défilent
+/// pendant que le camion pompe, le trait des 50 % pour décoller, et le pourcentage en gros qui compte.
+class _FuelRail extends StatefulWidget {
+  const _FuelRail({required this.fuel, required this.filling});
+
+  final double fuel;
+  final bool filling;
+
+  @override
+  State<_FuelRail> createState() => _FuelRailState();
+}
+
+class _FuelRailState extends State<_FuelRail> with SingleTickerProviderStateMixin {
+  late final AnimationController _flow;
+
+  @override
+  void initState() {
+    super.initState();
+    _flow = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+  }
+
+  @override
+  void dispose() {
+    _flow.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: widget.fuel.clamp(0.0, 100.0)),
+      duration: const Duration(milliseconds: 200),
+      builder: (_, f, _) => SizedBox(
+        height: 36,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedBuilder(
+              animation: _flow,
+              builder: (_, _) => CustomPaint(painter: _FuelRailPainter(f / 100, _flow.value, widget.filling)),
+            ),
+            Center(
+              child: Text(
+                '${f.round()} %',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  height: 1,
+                  shadows: [Shadow(color: Color(0xCC3A1C00), offset: Offset(0, 1.5), blurRadius: 2)],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FuelRailPainter extends CustomPainter {
+  _FuelRailPainter(this.f, this.phase, this.filling);
+
+  final double f, phase;
+  final bool filling;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final r = Radius.circular(s.height / 2);
+    final rail = RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, s.width, s.height - 3), r);
+    // La tranche sous le rail, puis le fond sombre.
+    c.drawRRect(rail.shift(const Offset(0, 3)), Paint()..color = const Color(0xFF061A55));
+    c.drawRRect(rail, Paint()..color = const Color(0xFF0B2A7E));
+    c.save();
+    c.clipRRect(rail.deflate(2.5));
+    final low = f < 0.5;
+    final w = rail.width * f;
+    final liquid = Rect.fromLTWH(0, 0, w, rail.height);
+    c.drawRect(
+      liquid,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: low
+              ? const [Color(0xFFFFB0A0), Color(0xFFE2463A), Color(0xFFA01E1A)]
+              : const [Color(0xFFFFF1A0), Color(0xFFF5B818), Color(0xFFC07A00)],
+        ).createShader(liquid),
+    );
+    // Des bandes claires qui défilent : le kérosène coule.
+    if (filling) {
+      final band = Paint()..color = const Color(0x40FFFFFF);
+      for (var x = -30.0 + phase * 30; x < w; x += 30) {
+        c.drawPath(
+          Path()
+            ..moveTo(x, rail.height)
+            ..lineTo(x + 12, 0)
+            ..lineTo(x + 24, 0)
+            ..lineTo(x + 12, rail.height)
+            ..close(),
+          band,
+        );
+      }
+    }
+    // Le reflet en haut, comme un tube de verre.
+    c.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(6, 3, rail.width - 12, rail.height * 0.28), r),
+      Paint()..color = const Color(0x40FFFFFF),
+    );
+    c.restore();
+    // Le trait des 50 % : il en faut la moitié pour décoller.
+    final mx = rail.width * 0.5;
+    final tick = Paint()
+      ..color = const Color(0xCCFFFFFF)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    c.drawLine(Offset(mx, 4), Offset(mx, 9), tick);
+    c.drawLine(Offset(mx, rail.height - 9), Offset(mx, rail.height - 4), tick);
+    c.drawRRect(
+      rail,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = Colors.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FuelRailPainter old) => old.f != f || old.phase != phase || old.filling != filling;
 }
 
 /// Le réservoir de l'avion, dessiné à côté du bouton : il se remplit pendant que le camion pompe.
@@ -3113,32 +3409,166 @@ class _ZonePanel extends StatelessWidget {
   }
 }
 
-Widget _gift(IconData icon, String title, String subtitle) => Container(
-  padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-  decoration: BoxDecoration(
-    color: const Color(0x33F7D618),
-    borderRadius: BorderRadius.circular(14),
-    border: Border.all(color: const Color(0x66F7D618)),
-  ),
-  child: Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, color: ChachaColors.yellow, size: 22),
-      const SizedBox(width: 8),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+/// Un cadeau de l'arrivée : une tuile dorée en relief qui saute à l'écran, l'une après l'autre.
+class _GiftTile extends StatelessWidget {
+  const _GiftTile(this.icon, this.title, this.subtitle, {required this.delay});
+
+  final IconData icon;
+  final String title, subtitle;
+  final int delay;
+
+  @override
+  Widget build(BuildContext context) => _Pop(
+    delay: delay,
+    child: GamePanel(
+      colors: GamePanel.gold,
+      edge: GamePanel.goldEdge,
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(7, 6, 12, 7),
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            title,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13),
+          GameBadge(icon, color: Colors.white, ink: const Color(0xFFD98000), size: 32),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
+              ),
+              Text(
+                subtitle,
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+              ),
+            ],
           ),
-          Text(subtitle, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11)),
         ],
       ),
-    ],
-  ),
-);
+    ),
+  );
+}
+
+/// Fait sauter un élément à l'écran après un petit temps : il grossit, dépasse un peu, puis se pose.
+class _Pop extends StatefulWidget {
+  const _Pop({required this.child, this.delay = 0});
+
+  final Widget child;
+  final int delay;
+
+  @override
+  State<_Pop> createState() => _PopState();
+}
+
+class _PopState extends State<_Pop> with SingleTickerProviderStateMixin {
+  late final AnimationController _a;
+
+  @override
+  void initState() {
+    super.initState();
+    _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
+    Future.delayed(Duration(milliseconds: widget.delay), () {
+      if (mounted) _a.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _a,
+    builder: (_, child) => Opacity(
+      opacity: (_a.value * 3).clamp(0.0, 1.0),
+      child: Transform.scale(scale: Curves.elasticOut.transform(_a.value) * 0.9 + 0.1 * _a.value, child: child),
+    ),
+    child: widget.child,
+  );
+}
+
+/// Le ruban en haut du bilan : « Mission accomplie » en or, ou « Crash » en rouge, avec ses deux pointes.
+class _Ribbon extends StatelessWidget {
+  const _Ribbon(this.text, {required this.win});
+
+  final String text;
+  final bool win;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = win ? GamePanel.gold : GamePanel.war;
+    final edge = win ? GamePanel.goldEdge : GamePanel.warEdge;
+    Widget tail(bool left) => Transform.translate(
+      offset: Offset(left ? 10 : -10, 10),
+      child: ClipPath(
+        clipper: _TailClip(left),
+        child: Container(width: 30, height: 30, color: Color.lerp(colors.last, Colors.black, 0.25)),
+      ),
+    );
+    return _Pop(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          tail(true),
+          GamePanel(
+            colors: colors,
+            edge: edge,
+            radius: 12,
+            padding: const EdgeInsets.fromLTRB(22, 5, 22, 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(win ? Icons.star_rounded : Icons.warning_rounded, color: Colors.white, size: 22),
+                const SizedBox(width: 8),
+                Text(
+                  text,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(win ? Icons.star_rounded : Icons.warning_rounded, color: Colors.white, size: 22),
+              ],
+            ),
+          ),
+          tail(false),
+        ],
+      ),
+    );
+  }
+}
+
+class _TailClip extends CustomClipper<Path> {
+  const _TailClip(this.left);
+
+  final bool left;
+
+  @override
+  Path getClip(Size s) => left
+      ? (Path()
+          ..moveTo(0, 0)
+          ..lineTo(s.width, 0)
+          ..lineTo(s.width, s.height)
+          ..lineTo(0, s.height)
+          ..lineTo(s.width * 0.35, s.height / 2)
+          ..close())
+      : (Path()
+          ..moveTo(0, 0)
+          ..lineTo(s.width, 0)
+          ..lineTo(s.width * 0.65, s.height / 2)
+          ..lineTo(s.width, s.height)
+          ..lineTo(0, s.height)
+          ..close());
+
+  @override
+  bool shouldReclip(_TailClip old) => old.left != left;
+}
 
 class _EndPanel extends StatefulWidget {
   const _EndPanel({required this.hud, required this.game, required this.checkpoint, required this.onRestart});
@@ -3165,222 +3595,253 @@ class _EndPanelState extends State<_EndPanel> {
     // Après un crash, on reprend seulement si la réparation est payée (l'argent n'est pas en dette).
     final canResume = !win && checkpoint != null && checkpoint.money >= 0;
     final broke = !win && checkpoint != null && checkpoint.money < 0;
-    final muted = TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12.5);
-    final accent = win ? ChachaColors.yellow : const Color(0xFFFF6B6B);
+    const muted = TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700);
+    final ring = win ? const Color(0xFFF5A800) : const Color(0xFFD62839);
+    final name = pilotName.value?.trim() ?? '';
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height - 24, maxWidth: 520),
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height - 16, maxWidth: 540),
       child: SingleChildScrollView(
-        child: Glass(
-          tint: const Color(0x99001433),
-          padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // En tête : le pilote, ce qui s'est passé, et l'accueil dans le coin.
-              Row(
+        padding: const EdgeInsets.only(top: 20, bottom: 6),
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.topCenter,
+          children: [
+            GamePanel(
+              padding: const EdgeInsets.fromLTRB(16, 30, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ValueListenableBuilder(
-                    valueListenable: pilotPhoto,
-                    builder: (_, photo, _) => Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withValues(alpha: 0.8)),
-                      child: CircleAvatar(
-                        radius: 22,
-                        backgroundColor: ChachaColors.night,
-                        backgroundImage: photo == null ? null : MemoryImage(photo),
-                        child: photo == null ? const Icon(Icons.person_rounded, color: Colors.white70, size: 24) : null,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          win ? 'Mission accomplie !' : 'Crash',
-                          style: TextStyle(color: accent, fontSize: 24, height: 1.05, fontWeight: FontWeight.w900),
+                  // Le pilote : sa photo dans un anneau, son nom, et ce qui s'est passé.
+                  Row(
+                    children: [
+                      ValueListenableBuilder(
+                        valueListenable: pilotPhoto,
+                        builder: (_, photo, _) => Container(
+                          padding: const EdgeInsets.all(2.5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: ring,
+                            border: Border.all(color: Colors.white, width: 2),
+                            boxShadow: [
+                              BoxShadow(color: Color.lerp(ring, Colors.black, 0.5)!, offset: const Offset(0, 2.5)),
+                            ],
+                          ),
+                          child: CircleAvatar(
+                            radius: 21,
+                            backgroundColor: const Color(0xFF0B2A7E),
+                            backgroundImage: photo == null ? null : MemoryImage(photo),
+                            child: photo == null
+                                ? const Icon(Icons.person_rounded, color: Colors.white, size: 24)
+                                : null,
+                          ),
                         ),
-                        const SizedBox(height: 2),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              name.isEmpty ? 'PILOPILO' : 'PILOPILO ${name.toUpperCase()}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: ChachaColors.yellow,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                            Text(
+                              win
+                                  ? 'Kinshasa, 30 juin 2027 · tu es un vrai PiloPilo'
+                                  : game.failWhy.isNotEmpty
+                                  ? game.failWhy
+                                  : 'L\'avion est tombé en ${hud.year.floor()}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      // Les détails du vol s'ouvrent ici, sans prendre de place en bas.
+                      GameRoundButton(
+                        icon: _more ? Icons.expand_less_rounded : Icons.insights_rounded,
+                        size: 36,
+                        onTap: () => setState(() => _more = !_more),
+                      ),
+                      const SizedBox(width: 6),
+                      GameRoundButton(icon: Icons.home_rounded, size: 36, onTap: () => Navigator.of(context).pop()),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Le bilan en quatre tuiles, qui sautent l'une après l'autre.
+                  Row(
+                    children: [
+                      _EndStat('Année', '${hud.year.floor()}', delay: 150),
+                      _EndStat('Temps', _clock(game.flightSeconds), delay: 300),
+                      _EndStat(
+                        'Points',
+                        _points(hud.score),
+                        note: hud.score > 0 && hud.score >= bestScore ? 'record' : null,
+                        delay: 450,
+                      ),
+                      _EndStat(
+                        earned >= 0 ? 'Gagné' : 'Dépensé',
+                        '${_cash(earned.abs())} ${hud.currency}',
+                        color: earned >= 0 ? const Color(0xFF128A40) : const Color(0xFFD62839),
+                        delay: 600,
+                      ),
+                    ],
+                  ),
+                  if (!win && game.repairBill.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    // L'avion part au garage : on voit les mécaniciens le réparer, et ce que ça coûte.
+                    RepairPanel(bill: game.repairBill, broke: broke),
+                  ],
+                  if (win) ...[
+                    const SizedBox(height: 12),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.card_giftcard_rounded, color: ChachaColors.yellow, size: 16),
+                        SizedBox(width: 6),
                         Text(
-                          win
-                              ? 'Ta mission est finie. Tu es maintenant un vrai PiloPilo ✈️'
-                              : [
-                                  'PiloPilo ${pilotName.value ?? ''}'.trim(),
-                                  if (game.failWhy.isNotEmpty) game.failWhy,
-                                ].join(' · '),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          'TES CADEAUX',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                            color: ChachaColors.yellow,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.5,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Accueil',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.home_rounded, color: Colors.white70),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Container(
-                height: 2,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(1),
-                  gradient: LinearGradient(colors: [accent, accent.withValues(alpha: 0)]),
-                ),
-              ),
-              const SizedBox(height: 14),
-              // Le bilan en quatre cases égales.
-              Row(
-                children: [
-                  _EndStat('Année', '${hud.year.floor()}'),
-                  _EndStat('Temps', _clock(game.flightSeconds)),
-                  _EndStat(
-                    'Points',
-                    _points(hud.score),
-                    note: hud.score > 0 && hud.score >= bestScore ? 'record' : null,
-                  ),
-                  _EndStat(
-                    earned >= 0 ? 'Gagné' : 'Dépensé',
-                    '${_cash(earned.abs())} ${hud.currency}',
-                    color: earned >= 0 ? const Color(0xFF7CF0A6) : const Color(0xFFFF9A9A),
-                  ),
-                ],
-              ),
-              if (!win && game.repairBill.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                // L'avion part au garage : on voit les mécaniciens le réparer, et ce que ça coûte.
-                RepairPanel(bill: game.repairBill, broke: broke),
-              ],
-              if (win) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    _gift(
-                      Icons.workspace_premium_rounded,
-                      hud.medals >= 30
-                          ? 'Badge d\'or'
-                          : hud.medals >= 15
-                          ? 'Badge d\'argent'
-                          : 'Badge de bronze',
-                      'Vrai PiloPilo',
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        _GiftTile(
+                          Icons.workspace_premium_rounded,
+                          hud.medals >= 30
+                              ? 'Badge d\'or'
+                              : hud.medals >= 15
+                              ? 'Badge d\'argent'
+                              : 'Badge de bronze',
+                          'Vrai PiloPilo',
+                          delay: 900,
+                        ),
+                        const _GiftTile(Icons.school_rounded, 'Diplôme', 'Histoire du Congo', delay: 1150),
+                        const _GiftTile(Icons.flight_rounded, 'Tous les avions', 'Le hangar est ouvert', delay: 1400),
+                      ],
                     ),
-                    _gift(Icons.school_rounded, 'Diplôme', 'Histoire du Congo 1960 – 2027'),
-                    _gift(Icons.flight_rounded, 'Avion offert', 'Tous les avions du hangar'),
+                    // Un championnat est ouvert : le pilote laisse son numéro pour recevoir le prix s'il gagne.
+                    ValueListenableBuilder(
+                      valueListenable: Telemetry.championship,
+                      builder: (_, ch, _) =>
+                          ch == null ? const SizedBox.shrink() : _MomoBox(ch, seconds: game.flightSeconds),
+                    ),
                   ],
-                ),
-                // Un championnat est ouvert : le pilote laisse son numéro pour recevoir le prix s'il gagne.
-                ValueListenableBuilder(
-                  valueListenable: Telemetry.championship,
-                  builder: (_, ch, _) =>
-                      ch == null ? const SizedBox.shrink() : _MomoBox(ch, seconds: game.flightSeconds),
-                ),
-              ],
-              const SizedBox(height: 16),
-              // Deux boutons, de même largeur : le premier est le bon choix.
-              Row(
-                children: [
-                  Expanded(
-                    child: _EndButton(
-                      canResume
-                          ? 'Reprendre en ${checkpoint.year.floor()}'
-                          : win
-                          ? 'Joue encore · 1960'
-                          : 'Recommencer en 1960',
-                      icon: canResume ? Icons.play_arrow_rounded : Icons.replay_rounded,
-                      primary: true,
-                      onTap: () => onRestart(canResume ? checkpoint : null),
+                  const SizedBox(height: 14),
+                  // Deux boutons, de même largeur : le premier est le bon choix.
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _EndButton(
+                          canResume
+                              ? 'Reprendre en ${checkpoint.year.floor()}'
+                              : win
+                              ? 'Rejouer · 1960'
+                              : 'Recommencer en 1960',
+                          icon: canResume ? Icons.play_arrow_rounded : Icons.replay_rounded,
+                          primary: true,
+                          onTap: () => onRestart(canResume ? checkpoint : null),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: canResume
+                            ? _EndButton(
+                                'Recommencer en 1960',
+                                icon: Icons.replay_rounded,
+                                onTap: () => onRestart(null),
+                              )
+                            : _EndButton('Accueil', icon: Icons.home_rounded, onTap: () => Navigator.of(context).pop()),
+                      ),
+                    ],
+                  ),
+                  if (_more) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      '${hud.medals} médaillons · ${_cash(hud.money)} ${hud.currency} en caisse',
+                      textAlign: TextAlign.center,
+                      style: muted,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: canResume
-                        ? _EndButton('Recommencer en 1960', icon: Icons.replay_rounded, onTap: () => onRestart(null))
-                        : _EndButton('Accueil', icon: Icons.home_rounded, onTap: () => Navigator.of(context).pop()),
-                  ),
+                    const Text(
+                      'Temps de vol enregistré dans le classement des pilotes',
+                      textAlign: TextAlign.center,
+                      style: muted,
+                    ),
+                    if (canResume)
+                      Text(
+                        'Tu peux reprendre en ${checkpoint.year.floor()}, là où tu étais.',
+                        textAlign: TextAlign.center,
+                        style: muted,
+                      ),
+                    if (past.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'TES VOLS · MEILLEUR SCORE ${_points(bestScore)}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: ChachaColors.yellow,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final f in past) _FlightRow(flight: f),
+                    ],
+                    const SizedBox(height: 8),
+                    Center(
+                      child: GlassButton(
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(MaterialPageRoute<void>(builder: (_) => TimelineScreen(caught: {...game.caught}))),
+                        tint: const Color(0xFF22B45A),
+                        radius: 999,
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                        child: const Text('Les dates à retenir', style: TextStyle(fontSize: 14)),
+                      ),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 6),
-              Center(
-                child: TextButton(
-                  onPressed: () => setState(() => _more = !_more),
-                  child: Text(
-                    _more ? 'Moins de détails ▴' : 'Détails du vol ▾',
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-              if (_more) ...[
-                Text(
-                  '${hud.medals} médaillons · ${_cash(hud.money)} ${hud.currency} en caisse',
-                  textAlign: TextAlign.center,
-                  style: muted,
-                ),
-                Text(
-                  'Temps de vol enregistré dans le classement des pilotes',
-                  textAlign: TextAlign.center,
-                  style: muted,
-                ),
-                if (canResume)
-                  Text(
-                    'Tu peux reprendre en ${checkpoint.year.floor()}, là où tu étais.',
-                    textAlign: TextAlign.center,
-                    style: muted,
-                  ),
-                if (past.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    'TES VOLS · MEILLEUR SCORE ${_points(bestScore)}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.7),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final f in past) _FlightRow(flight: f),
-                ],
-                const SizedBox(height: 8),
-                Center(
-                  child: GlassButton(
-                    onTap: () => Navigator.of(
-                      context,
-                    ).push(MaterialPageRoute<void>(builder: (_) => TimelineScreen(caught: {...game.caught}))),
-                    tint: const Color(0x557CF0A6),
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                    child: const Text('Les dates à retenir'),
-                  ),
-                ),
-              ],
-            ],
-          ),
+            ),
+            Positioned(top: -20, child: _Ribbon(win ? 'MISSION ACCOMPLIE' : 'CRASH', win: win)),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Une case du bilan : un petit titre, une grande valeur.
+/// Une tuile du bilan, blanche et en relief : une petite icône, un titre court, une grande valeur.
 class _EndStat extends StatelessWidget {
-  const _EndStat(this.label, this.value, {this.color = Colors.white, this.note});
+  const _EndStat(this.label, this.value, {this.color = const Color(0xFF14233F), this.note, this.delay = 0});
 
   final String label;
   final String value;
   final Color color;
   final String? note;
+  final int delay;
 
   IconData get _icon => switch (label) {
     'Année' => Icons.calendar_month_rounded,
@@ -3392,51 +3853,57 @@ class _EndStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tint = note == null ? Colors.white.withValues(alpha: 0.6) : ChachaColors.yellow;
+    final record = note != null;
     return Expanded(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 3),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x33FFFFFF), Color(0x12FFFFFF)],
-          ),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: note == null ? const Color(0x22FFFFFF) : const Color(0x99F7D618)),
-        ),
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: _Pop(
+          delay: delay,
+          child: GamePanel(
+            colors: record ? GamePanel.gold : GamePanel.white,
+            edge: record ? GamePanel.goldEdge : GamePanel.whiteEdge,
+            radius: 14,
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 7),
+            child: Column(
               children: [
-                Icon(_icon, size: 12, color: tint),
-                const SizedBox(width: 4),
-                Flexible(
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(_icon, size: 13, color: record ? Colors.white : const Color(0xFF1748C2)),
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
+                        record ? note!.toUpperCase() : label.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: record ? Colors.white : const Color(0xFF1748C2),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1,
+                          shadows: record ? null : const [],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
                   child: Text(
-                    note == null ? label.toUpperCase() : '${label.toUpperCase()} · ${note!.toUpperCase()}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: tint, fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 1),
+                    value,
+                    style: TextStyle(
+                      color: record ? Colors.white : color,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      shadows: record ? null : const [],
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 3),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -3457,8 +3924,8 @@ class _EndButton extends StatelessWidget {
     return GlassButton(
       onTap: onTap,
       radius: 16,
-      tint: primary ? const Color(0xCCCE1021) : const Color(0x33FFFFFF),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      tint: primary ? const Color(0xFFD62839) : const Color(0xFF2367E8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [

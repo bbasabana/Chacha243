@@ -1259,20 +1259,103 @@ class Scenery {
     c.restore();
   }
 
-  /// Une boîte-cadeau aux couleurs du drapeau.
-  static void gift(Canvas c, Offset at, double r, double rot) {
+  /// Une boîte-cadeau en relief qui descend sous un petit parachute aux couleurs du drapeau :
+  /// le dôme rayé, les suspentes, la boîte (face, dessus, tranche), le ruban, le nœud et un reflet.
+  /// [style] change la couleur de la boîte (bleu, rouge, or, vert) pour que la pluie de cadeaux varie.
+  static void gift(Canvas c, Offset at, double r, double rot, {int style = 0}) {
     c.save();
     c.translate(at.dx, at.dy);
     c.rotate(rot);
-    final box = Rect.fromCenter(center: Offset.zero, width: r * 2, height: r * 1.7);
-    c.drawRRect(RRect.fromRectAndRadius(box, Radius.circular(r * 0.2)), Paint()..color = ChachaColors.sky);
-    c.drawRect(
-      Rect.fromCenter(center: Offset.zero, width: r * 0.4, height: r * 1.7),
-      Paint()..color = ChachaColors.yellow,
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1, r * 0.09)
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.white;
+
+    // Le parachute : un dôme en quatre bandes bleu, jaune, rouge, bleu, et ses suspentes.
+    final top = -r * 3.1, span = r * 1.9;
+    final dome = Rect.fromCenter(center: Offset(0, top + r * 0.75), width: span * 2, height: r * 1.6);
+    final strings = Paint()
+      ..strokeWidth = math.max(0.8, r * 0.06)
+      ..color = const Color(0xCCFFFFFF);
+    for (final x in [-span * 0.92, -span * 0.32, span * 0.32, span * 0.92]) {
+      c.drawLine(Offset(x, top + r * 0.75), Offset(x * 0.35, -r * 0.85), strings);
+    }
+    const bands = [Color(0xFF1F6FE0), Color(0xFFF7D618), Color(0xFFCE1021), Color(0xFF1F6FE0)];
+    for (var k = 0; k < 4; k++) {
+      c.drawArc(dome, math.pi + k * math.pi / 4, math.pi / 4, true, Paint()..color = bands[k]);
+    }
+    c.drawArc(dome, math.pi, math.pi, true, outline);
+    // Le reflet du dôme.
+    c.drawArc(
+      dome.deflate(r * 0.35),
+      math.pi * 1.15,
+      math.pi * 0.35,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.18
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0x66FFFFFF),
     );
-    c.drawRect(Rect.fromCenter(center: Offset.zero, width: r * 2, height: r * 0.4), Paint()..color = ChachaColors.red);
-    c.drawCircle(Offset(-r * 0.3, -r * 1.0), r * 0.32, Paint()..color = ChachaColors.red);
-    c.drawCircle(Offset(r * 0.3, -r * 1.0), r * 0.32, Paint()..color = ChachaColors.red);
+
+    // La boîte : le dessus plus clair, la face, et la tranche sombre dessous.
+    const palettes = [
+      [Color(0xFF4A9BFF), Color(0xFF2367E8), Color(0xFF0B2A7E)],
+      [Color(0xFFFF6B6B), Color(0xFFD62839), Color(0xFF5E0A16)],
+      [Color(0xFFFFD84A), Color(0xFFF5A800), Color(0xFF8A4E00)],
+      [Color(0xFF5FE08A), Color(0xFF22B45A), Color(0xFF0A4D24)],
+    ];
+    final pal = palettes[style % palettes.length];
+    final ribbon = style % palettes.length == 2 ? const Color(0xFFD62839) : const Color(0xFFF7D618);
+    final w = r * 2, h = r * 1.55, lid = r * 0.42;
+    final body = RRect.fromRectAndRadius(Rect.fromLTWH(-w / 2, -h / 2 + lid * 0.5, w, h), Radius.circular(r * 0.18));
+    c.drawRRect(body.shift(Offset(0, r * 0.16)), Paint()..color = pal[2]);
+    c.drawRRect(
+      body,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [pal[0], pal[1]],
+        ).createShader(body.outerRect),
+    );
+    final cover = RRect.fromRectAndRadius(
+      Rect.fromLTWH(-w / 2 - r * 0.12, -h / 2 - lid * 0.5, w + r * 0.24, lid),
+      Radius.circular(r * 0.14),
+    );
+    c.drawRRect(cover.shift(Offset(0, r * 0.1)), Paint()..color = pal[2]);
+    c.drawRRect(cover, Paint()..color = Color.lerp(pal[0], Colors.white, 0.25)!);
+    // Le ruban en croix.
+    final rib = Paint()..color = ribbon;
+    c.drawRect(Rect.fromLTWH(-r * 0.2, cover.top, r * 0.4, body.bottom - cover.top), rib);
+    c.drawRect(Rect.fromLTWH(-w / 2, r * 0.12, w, r * 0.34), rib);
+    // Le nœud : deux boucles et le centre.
+    for (final dx in [-1.0, 1.0]) {
+      final loop = Path()
+        ..moveTo(0, cover.top)
+        ..quadraticBezierTo(dx * r * 0.95, cover.top - r * 0.95, dx * r * 0.65, cover.top - r * 0.05)
+        ..close();
+      c.drawPath(loop, rib);
+      c.drawPath(
+        loop,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(0.8, r * 0.06)
+          ..color = Color.lerp(ribbon, Colors.black, 0.3)!,
+      );
+    }
+    c.drawCircle(Offset(0, cover.top), r * 0.18, Paint()..color = Color.lerp(ribbon, Colors.black, 0.15)!);
+    c.drawRRect(body, outline);
+    c.drawRRect(cover, outline);
+    // Le reflet sur la face.
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(-w / 2 + r * 0.2, body.top + r * 0.12, r * 0.22, h * 0.6),
+        Radius.circular(r * 0.1),
+      ),
+      Paint()..color = const Color(0x55FFFFFF),
+    );
     c.restore();
   }
 
