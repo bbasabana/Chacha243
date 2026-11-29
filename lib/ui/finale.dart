@@ -746,25 +746,27 @@ class StormCallout extends StatelessWidget {
         return TweenAnimationBuilder<double>(
           key: ObjectKey(call),
           tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 2400),
+          duration: const Duration(milliseconds: 1800),
           builder: (_, v, _) {
-            final inK = Curves.easeOutBack.transform((v / 0.22).clamp(0.0, 1.0));
-            final outK = Curves.easeInCubic.transform(((v - 0.8) / 0.2).clamp(0.0, 1.0));
-            final wobble = v < 0.45 ? math.sin(v * 60) * 0.02 * (1 - v / 0.45) : 0.0;
-            // À droite de l'avion et du calendrier, qui glisse à gauche : rien ne passe dessous.
+            final inK = Curves.easeOutBack.transform((v / 0.2).clamp(0.0, 1.0));
+            // La sortie : l'annonce rétrécit et file vers le haut, vite, pour rendre le ciel au pilote.
+            final outK = Curves.easeInBack.transform(((v - 0.74) / 0.26).clamp(0.0, 1.0));
+            final wobble = v < 0.4 ? math.sin(v * 60) * 0.02 * (1 - v / 0.4) : 0.0;
+            final h = MediaQuery.sizeOf(context).height;
+            // À droite de l'avion, jamais dessus : plus bas quand il vole haut, plus haut quand il vole bas.
             return Align(
-              alignment: const Alignment(0.62, -0.12),
+              alignment: Alignment(0.78, call.low ? 0.1 : -0.34),
               child: Opacity(
-                opacity: (inK.clamp(0.0, 1.0)) * (1 - outK),
+                opacity: inK.clamp(0.0, 1.0) * (1 - outK.clamp(0.0, 1.0)),
                 child: Transform.translate(
-                  offset: Offset(0, -60 * outK),
+                  offset: Offset(30 * outK, -h * 0.35 * outK),
                   child: Transform.rotate(
                     angle: -0.06 + wobble,
                     child: Transform.scale(
-                      scale: 2.0 - 1.0 * inK + 0.15 * outK,
+                      scale: (1.8 - 0.8 * inK) * (1 - 0.6 * outK),
                       // Toujours dans l'écran, même sur un petit téléphone couché.
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.52),
+                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.44),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Column(

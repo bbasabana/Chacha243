@@ -27,6 +27,7 @@ import 'cockpit_panel.dart';
 import 'duel_overlay.dart';
 import 'duel_screen.dart';
 import 'finale.dart';
+import 'flight_log.dart';
 import 'garage.dart';
 import 'glass.dart';
 import 'medal_icon.dart';
@@ -465,11 +466,22 @@ class _Hud extends StatelessWidget {
                       game.banner.value != null ||
                       game.radio.value != null ||
                       game.planeCard.value != null;
-                  return AnimatedAlign(
-                    duration: const Duration(milliseconds: 450),
-                    curve: Curves.easeOutCubic,
-                    alignment: busy ? const Alignment(-0.62, -0.58) : const Alignment(0, -0.58),
-                    child: FinaleCountdown(hud: hud),
+                  // Le calendrier passe au début du mois, seul, puis remonte et s'en va : le ciel reste au pilote.
+                  final on = hud.countdown && !busy;
+                  return IgnorePointer(
+                    child: Align(
+                      alignment: const Alignment(0, -0.58),
+                      child: AnimatedSlide(
+                        offset: on ? Offset.zero : const Offset(0, -2.2),
+                        duration: Duration(milliseconds: on ? 520 : 420),
+                        curve: on ? Curves.easeOutBack : Curves.easeInBack,
+                        child: AnimatedOpacity(
+                          opacity: on ? 1 : 0,
+                          duration: const Duration(milliseconds: 300),
+                          child: FinaleCountdown(hud: hud),
+                        ),
+                      ),
+                    ),
                   );
                 },
               ),
@@ -3597,7 +3609,6 @@ class _EndPanelState extends State<_EndPanel> {
   Widget build(BuildContext context) {
     final hud = widget.hud, game = widget.game, checkpoint = widget.checkpoint, onRestart = widget.onRestart;
     final win = hud.phase == FlightPhase.finished;
-    final past = flights.value.take(5).toList();
     final earned = game.moneyEarned;
     // Après un crash, on reprend seulement si la réparation est payée (l'argent n'est pas en dette).
     final canResume = !win && checkpoint != null && checkpoint.money >= 0;
@@ -3702,8 +3713,35 @@ class _EndPanelState extends State<_EndPanel> {
                         '${_cash(earned.abs())} ${hud.currency}',
                         color: earned >= 0 ? const Color(0xFF128A40) : const Color(0xFFD62839),
                         delay: 600,
+                        count: (k) => '${_cash((earned.abs() * k).round())} ${hud.currency}',
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  // Le carnet de vol : ce vol et tous les autres, l'argent gagné, jusqu'où chacun est allé.
+                  Center(
+                    child: _Pop(
+                      delay: 750,
+                      child: GlassButton(
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(MaterialPageRoute<void>(builder: (_) => const FlightLogScreen(justNow: true))),
+                        tint: const Color(0xFF2367E8),
+                        radius: 999,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.menu_book_rounded, color: Colors.white, size: 17),
+                            const SizedBox(width: 7),
+                            Text(
+                              'Mon carnet de vol · ${flights.value.length} vol${flights.value.length > 1 ? 's' : ''}',
+                              style: const TextStyle(fontSize: 13.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                   if (!win && game.repairBill.isNotEmpty) ...[
                     const SizedBox(height: 12),
@@ -3801,21 +3839,6 @@ class _EndPanelState extends State<_EndPanel> {
                         textAlign: TextAlign.center,
                         style: muted,
                       ),
-                    if (past.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'TES VOLS · MEILLEUR SCORE ${_points(bestScore)}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: ChachaColors.yellow,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      for (final f in past) _FlightRow(flight: f),
-                    ],
                     const SizedBox(height: 8),
                     Center(
                       child: GlassButton(
@@ -3842,10 +3865,13 @@ class _EndPanelState extends State<_EndPanel> {
 
 /// Une tuile du bilan, blanche et en relief : une petite icône, un titre court, une grande valeur.
 class _EndStat extends StatelessWidget {
-  const _EndStat(this.label, this.value, {this.color = const Color(0xFF14233F), this.note, this.delay = 0});
+  const _EndStat(this.label, this.value, {this.color = const Color(0xFF14233F), this.note, this.delay = 0, this.count});
 
   final String label;
   final String value;
+
+  /// L'argent gagné : il compte de zéro jusqu'au total, comme une caisse qui se remplit.
+  final String Function(double k)? count;
   final Color color;
   final String? note;
   final int delay;
@@ -3897,14 +3923,19 @@ class _EndStat extends StatelessWidget {
                 const SizedBox(height: 2),
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    value,
-                    style: TextStyle(
-                      color: record ? Colors.white : color,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      shadows: record ? null : const [],
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: count == null ? 1 : 0, end: 1),
+                    duration: Duration(milliseconds: 1500 + delay),
+                    curve: Interval(delay / (1500 + delay), 1, curve: Curves.easeOutCubic),
+                    builder: (_, k, _) => Text(
+                      count?.call(k) ?? value,
+                      style: TextStyle(
+                        color: record ? Colors.white : color,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        shadows: record ? null : const [],
+                      ),
                     ),
                   ),
                 ),
@@ -4056,38 +4087,6 @@ class _MomoBoxState extends State<_MomoBox> {
 }
 
 String _points(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ');
-
-/// Une ligne de l'historique : la date, jusqu'où le vol est allé, le score.
-class _FlightRow extends StatelessWidget {
-  const _FlightRow({required this.flight});
-
-  final FlightRecord flight;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = flight.date;
-    final day = '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            flight.won ? Icons.flag_rounded : Icons.flight_land_rounded,
-            size: 15,
-            color: flight.won ? ChachaColors.yellow : Colors.white.withValues(alpha: 0.6),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '$day · ${flight.won ? 'Arrivé le 30 juin 2027' : 'Arrêté en ${flight.year.floor()}'} · '
-            '${_points(flight.score)} pts · ${flight.medals} médaillons',
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 12.5),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// Une petite photo d'archive, discrète, avec sa légende et sa source.
 class _Thumb extends StatelessWidget {

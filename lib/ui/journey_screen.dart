@@ -8,6 +8,7 @@ import '../data/archive.dart';
 import '../data/history_events.dart';
 import '../game/screen_widget.dart';
 import '../theme/chacha_colors.dart';
+import 'flight_log.dart';
 import 'glass.dart';
 
 /// Le parcours du pilote, de 1960 à 2027 : une route qui serpente d'année en année.
@@ -255,6 +256,14 @@ class _JourneyScreenState extends State<JourneyScreen> with TickerProviderStateM
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       GameRoundButton(icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).pop()),
+                      const SizedBox(width: 10),
+                      // Le carnet : tous les vols, réussis ou tombés, et ce que chacun a rapporté.
+                      GameRoundButton(
+                        icon: Icons.menu_book_rounded,
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(MaterialPageRoute<void>(builder: (_) => const FlightLogScreen())),
+                      ),
                       const SizedBox(width: 10),
                       GamePanel(
                         child: Row(

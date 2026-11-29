@@ -72,7 +72,18 @@ const _kFlights = 'chacha243.vols';
 
 /// Un vol terminé : arrivé le 30 juin 2027, ou arrêté en route.
 class FlightRecord {
-  const FlightRecord(this.date, this.score, this.medals, this.money, this.currency, this.won, this.year);
+  const FlightRecord(
+    this.date,
+    this.score,
+    this.medals,
+    this.money,
+    this.currency,
+    this.won,
+    this.year, {
+    this.earned,
+    this.seconds = 0,
+    this.why = '',
+  });
 
   final DateTime date;
   final int score, medals, money;
@@ -82,11 +93,31 @@ class FlightRecord {
   /// L'année où le vol s'est arrêté (2027.5 pour une arrivée).
   final double year;
 
-  String encode() => [date.toIso8601String(), score, medals, money, currency, won ? 1 : 0, year].join('|');
+  /// L'argent gagné (ou dépensé, en négatif) pendant ce vol ; inconnu pour les vols d'avant le carnet.
+  final int? earned;
+
+  /// Le temps de vol, en secondes.
+  final double seconds;
+
+  /// Pourquoi l'avion est tombé (vide pour une arrivée).
+  final String why;
+
+  String encode() => [
+    date.toIso8601String(),
+    score,
+    medals,
+    money,
+    currency,
+    won ? 1 : 0,
+    year,
+    earned ?? '',
+    seconds.round(),
+    why.replaceAll('|', '/'),
+  ].join('|');
 
   static FlightRecord? decode(String v) {
     final f = v.split('|');
-    if (f.length != 7) return null;
+    if (f.length != 7 && f.length != 10) return null;
     try {
       return FlightRecord(
         DateTime.parse(f[0]),
@@ -96,6 +127,9 @@ class FlightRecord {
         f[4],
         f[5] == '1',
         double.parse(f[6]),
+        earned: f.length > 7 ? int.tryParse(f[7]) : null,
+        seconds: f.length > 8 ? double.tryParse(f[8]) ?? 0 : 0,
+        why: f.length > 9 ? f[9] : '',
       );
     } catch (_) {
       return null;

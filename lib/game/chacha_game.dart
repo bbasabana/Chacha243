@@ -71,6 +71,7 @@ class HudState {
     this.boost = false,
     this.stormRun = false,
     this.stormWave = 0,
+    this.countdown = false,
   });
 
   final FlightPhase phase;
@@ -139,6 +140,9 @@ class HudState {
   /// La grande tempête de la fin : le pilote tient l'avion (les commandes restent), et la vague en cours (1 à 4).
   final bool stormRun;
   final int stormWave;
+
+  /// Le calendrier J-… se montre quelques secondes au début de chaque mois, puis s'en va.
+  final bool countdown;
 }
 
 /// Une pique en lingala, écrite à côté de l'avion comme un message de chat.
@@ -295,12 +299,29 @@ class MoneySwap {
 
 /// La grande annonce au milieu de l'écran pendant la tempête de la fin : « VAGUE 2 · MUR D'ORAGES ».
 class StormCall {
-  const StormCall(this.kicker, this.title, this.line, {this.color = 0});
+  const StormCall(this.kicker, this.title, this.line, {this.color = 0, this.low = false});
 
   final String kicker, title, line;
 
   /// 0 bleu, 1 rouge, 2 or, 3 vert.
   final int color;
+
+  /// L'avion vole en haut : l'annonce passe plus bas, pour ne jamais le cacher.
+  final bool low;
+}
+
+/// Une arche du dernier mois : l'avion passe dedans, et chacune compte un jour de moins avant le 30 juin.
+class _Ring {
+  _Ring(this.x, this.y, this.days, this.style);
+
+  double x;
+  final double y;
+  final int days, style;
+  bool done = false, passed = false;
+
+  /// Le moment où l'avion l'a traversée : l'arche grandit et s'efface.
+  double at = -1;
+  TextPainter? label;
 }
 
 class StagePause {
@@ -1196,7 +1217,7 @@ class ChachaGame extends FlameGame {
   /// La grande tempête : d'octobre 2026 à la fin d'avril 2027, le pilote tient l'avion pendant [_stormLength]
   /// secondes (turbulences, murs d'orages, foudre, puis tout à la fois) ; en mai, le pilote automatique prend
   /// la main et ramène l'avion à N'djili en [_autoLength] secondes, sans traîner.
-  static const _stormEnd = 2027.33, _stormLength = 58.0, _autoLength = 6.0;
+  static const _stormEnd = 2027.33, _stormLength = 58.0, _autoLength = 11.0;
   bool _autoHome = false, _wallCounted = true, _wallHit = false;
   double _autoT = 0, _rush = 1, _finaleRain = 0, _callUntil = 0;
 
@@ -1206,6 +1227,13 @@ class ChachaGame extends FlameGame {
   /// « La grande tempête » s'annonce une fois la fiche en cours lue.
   bool _stormSaid = false;
   int _stormWave = 0, _wallsPassed = 0, _stormHits = 0;
+
+  /// Le mois du calendrier, et jusqu'à quand il reste à l'écran.
+  int _finaleMonth = -1;
+  double _countdownUntil = 0;
+
+  /// Les arches de mai et juin, et combien l'avion en a passé.
+  final _rings = <_Ring>[];
 
   /// L'annonce de la vague en cours, au milieu de l'écran.
   final stormCall = ValueNotifier<StormCall?>(null);
@@ -1642,7 +1670,7 @@ class ChachaGame extends FlameGame {
         if (Lingala.crashes.contains(words)) _crashes++;
       }
       if (!_offRecord) {
-        saveFlight(FlightRecord(DateTime.now(), score, medals, money, currencyAt(year), false, year));
+        saveFlight(_record(false));
         // On reprendra au dernier point de reprise, avec l'argent qui reste maintenant,
         // moins la réparation de l'avion : l'argent d'abord, puis les points du point de reprise.
         final cp = checkpoint.value;
@@ -2682,7 +2710,7 @@ class ChachaGame extends FlameGame {
       _setPhase(FlightPhase.finished);
       if (!_offRecord) {
         Checkpoint.clear();
-        saveFlight(FlightRecord(DateTime.now(), score, medals, money, currencyAt(year), true, year));
+        saveFlight(_record(true));
       }
       _queueBanner(
         const FlightBanner('${Lingala.dipanda} 30 juin 2027', '67 ans d\'indépendance · Indépendance Cha Cha'),
@@ -2726,6 +2754,9 @@ class ChachaGame extends FlameGame {
     _stormClock = 0;
     _rush = 1;
     _stormWave = _wallsPassed = _stormHits = 0;
+    _finaleMonth = -1;
+    _countdownUntil = 0;
+    _rings.clear();
     _wallX = -1e9;
     _wallCounted = true;
     boost = turboLock = false;
@@ -2747,8 +2778,8 @@ class ChachaGame extends FlameGame {
   void _call(String kicker, String title, String line, {int color = 0}) {
     // La grande annonce passe seule : pas de cri de passager par-dessus.
     shout.value = null;
-    stormCall.value = StormCall(kicker, title, line, color: color);
-    _callUntil = t + 2.4;
+    stormCall.value = StormCall(kicker, title, line, color: color, low: planeY < _h * 0.5);
+    _callUntil = t + 1.9;
     onBuzz?.call(60, 120);
   }
 
@@ -2910,7 +2941,16 @@ class ChachaGame extends FlameGame {
     worldX += scroll * dt;
     groundSpeed = scroll;
     _wallX -= scroll * dt;
+    for (final r in _rings) {
+      r.x -= scroll * dt;
+    }
     fuel = math.min(100, fuel + dt * 4);
+    // Un nouveau mois : le calendrier se montre, après l'annonce s'il y en a une.
+    final month = (year * 12).floor();
+    if (month != _finaleMonth) {
+      _finaleMonth = month;
+      if (!_autoHome) _countdownUntil = math.max(t, _callUntil) + 3;
+    }
 
     if (!_autoHome) {
       // Une fiche à lire (ou son médaillon qui arrive) : la tempête attend, aucune vague ne s'annonce par-dessus.
@@ -2947,19 +2987,28 @@ class ChachaGame extends FlameGame {
       _stormWaves();
       _checkWall();
       if (_stormClock >= _stormLength && !reading) {
-        // Mai 2027 : le pilote automatique prend la main.
+        // Mai 2027 : le pilote automatique prend la main. Plus aucune secousse : le ciel est à la fête.
         _autoHome = true;
         _stormWave = 0;
         touchTarget = null;
         boost = false;
+        shake = 0;
+        _turbulence = 0;
+        _turbUntil = 0;
+        _finaleRain = 0;
+        _rush = 1.3;
+        _spawnRings();
         _call('MAI 2027', 'PILOTE AUTOMATIQUE', 'L\'avion te ramène à Kinshasa pour le 30 juin', color: 2);
         _pushHud();
       }
     } else {
       _autoT += dt;
       year = _stormEnd + (_homeYear - _stormEnd) * (_autoT / _autoLength).clamp(0.0, 1.0);
-      touchTarget = Offset(_w * 0.26, _h * (0.42 + 0.04 * math.sin(_autoT)));
+      // L'avion vise la prochaine arche : il plonge et remonte de l'une à l'autre.
+      final next = _rings.where((r) => !r.done).firstOrNull;
+      touchTarget = Offset(_w * 0.26, next?.y ?? _h * (0.42 + 0.04 * math.sin(_autoT)));
       _steer(dt);
+      _checkRings();
       if (_autoT >= _autoLength && !_homeApproach) _beginHomecoming();
     }
     _spawnHistory();
@@ -2967,8 +3016,124 @@ class ChachaGame extends FlameGame {
     _checkEras();
   }
 
+  /// Les arches de mai : une toutes les 1,15 seconde, en vague, chacune avec les jours qui restent quand
+  /// l'avion la traverse.
+  void _spawnRings() {
+    _rings.clear();
+    final speed = _scroll * _rush;
+    for (var i = 0; i < 8; i++) {
+      final at = 1.6 + i * 1.15;
+      final y = _stormEnd + (_homeYear - _stormEnd) * (at / _autoLength);
+      final days = math.max(1, ((2027.4945 - y) * 365).ceil());
+      _rings.add(_Ring(planeX + speed * at, _h * (0.5 + 0.12 * math.sin(i * 1.25 + 0.6)), days, i % 3));
+    }
+  }
+
+  double get _ringRy => _h * 0.16;
+
+  /// L'avion traverse une arche : des étincelles, un son, des points. Jamais de secousse.
+  void _checkRings() {
+    for (final r in _rings) {
+      if (r.done || r.x > planeX) continue;
+      r.done = true;
+      if ((planeY - r.y).abs() > _ringRy * 0.75) continue;
+      r.passed = true;
+      r.at = t;
+      score += 50;
+      _float('J-${r.days} · +50', planeX + planeLength * 0.2, r.y - _ringRy - 8 * _unit, ChachaColors.yellow);
+      _burst(
+        r.x,
+        r.y,
+        22,
+        const [ChachaColors.yellow, Colors.white, Color(0xFF3AA0FF), Color(0xFFE8343C)],
+        speed: 260,
+        size: 3,
+      );
+      onSound?.call('etoile');
+      HapticFeedback.selectionClick();
+      _pushHud();
+    }
+  }
+
+  /// Une arche, vue un peu de côté : la moitié du fond passe derrière l'avion, celle de devant par-dessus.
+  /// Un tube épais aux couleurs du drapeau, un liseré d'or, un reflet ; traversée, elle grandit et s'efface.
+  void _drawRing(Canvas canvas, _Ring r, {required bool front}) {
+    final pass = r.at < 0 ? 0.0 : ((t - r.at) / 0.45).clamp(0.0, 1.0);
+    if (pass >= 1) return;
+    final grow = 1 + 0.55 * Curves.easeOut.transform(pass);
+    final fade = 1 - pass;
+    final ry = _ringRy * grow, rx = ry * 0.36;
+    final c = Offset(r.x, r.y);
+    final rect = Rect.fromCenter(center: c, width: rx * 2, height: ry * 2);
+    final (main, rim) = switch (r.style) {
+      0 => (const Color(0xFF1E7BFF), ChachaColors.yellow),
+      1 => (const Color(0xFFE8343C), ChachaColors.yellow),
+      _ => (const Color(0xFFFFC21A), const Color(0xFF1E7BFF)),
+    };
+    final start = front ? -math.pi / 2 : math.pi / 2;
+    final w = 17 * _unit;
+    Color a(Color k, [double o = 1]) => k.withValues(alpha: k.a * o * fade);
+    if (!front) {
+      // Un halo derrière l'arche : on voit de loin où passer.
+      canvas.drawOval(
+        rect.inflate(w),
+        Paint()..shader = ui.Gradient.radial(c, ry + w, [a(main, 0), a(main, 0.25), a(main, 0)], [0.55, 0.85, 1]),
+      );
+    }
+    void arc(double width, Color color, {Offset shift = Offset.zero, Rect? on}) => canvas.drawArc(
+      (on ?? rect).shift(shift),
+      start,
+      math.pi,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round
+        ..color = color,
+    );
+    // L'épaisseur du tube, son dessus, le liseré d'or, puis un reflet blanc.
+    arc(w, a(Color.lerp(main, Colors.black, 0.5)!), shift: Offset(0, 4 * _unit));
+    arc(w, a(front ? main : Color.lerp(main, Colors.black, 0.22)!));
+    arc(w * 0.62, a(Color.lerp(main, Colors.white, front ? 0.28 : 0.12)!));
+    arc(w * 0.2, a(rim), on: rect.deflate(w * 0.32));
+    if (front) arc(w * 0.16, a(Colors.white, 0.75), on: rect.inflate(w * 0.22).shift(Offset(-w * 0.1, 0)));
+    if (!front || r.done) return;
+    // Des étincelles tournent autour de l'arche qui attend l'avion.
+    for (var k = 0; k < 4; k++) {
+      final ang = t * 2.4 + k * math.pi / 2;
+      final p = c + Offset(math.cos(ang) * (rx + w * 0.7), math.sin(ang) * (ry + w * 0.7));
+      canvas.drawCircle(p, 2.6 * _unit, Paint()..color = Colors.white);
+      canvas.drawCircle(p, 5.5 * _unit, Paint()..color = ChachaColors.yellow.withValues(alpha: 0.35));
+    }
+    // L'étiquette du jour, sur le côté de l'arche.
+    final label = r.label ??= TextPainter(
+      text: TextSpan(
+        text: 'J-${r.days}',
+        style: TextStyle(color: Colors.white, fontSize: 14 * _unit, fontWeight: FontWeight.w900),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final tag = Rect.fromCenter(
+      center: Offset(r.x, r.y + ry + w * 0.5 + 13 * _unit),
+      width: label.width + 18 * _unit,
+      height: label.height + 6 * _unit,
+    );
+    final pill = RRect.fromRectAndRadius(tag, Radius.circular(tag.height / 2));
+    canvas.drawRRect(pill.shift(Offset(0, 2.5 * _unit)), Paint()..color = const Color(0xFF8A4E00));
+    canvas.drawRRect(pill, Paint()..color = const Color(0xFFF5A800));
+    canvas.drawRRect(
+      pill,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8 * _unit
+        ..color = Colors.white,
+    );
+    label.paint(canvas, Offset(tag.left + 9 * _unit, tag.top + 3 * _unit));
+  }
+
   /// Début juin 2027 : « Indépendance Cha Cha » prend le relais et l'avion descend vers N'djili.
   void _beginHomecoming() {
+    _rings.clear();
     _homeApproach = true;
     _airport = airports.first;
     _stopPurpose = 0;
@@ -2988,7 +3153,7 @@ class ChachaGame extends FlameGame {
     _setPhase(FlightPhase.finished);
     homecoming.value = true;
     if (!_offRecord) Checkpoint.clear();
-    if (!_offRecord) saveFlight(FlightRecord(DateTime.now(), score, medals, money, currencyAt(year), true, year));
+    if (!_offRecord) saveFlight(_record(true));
     _confetti();
     _burst(
       planeX - planeLength * 0.1,
@@ -3632,6 +3797,20 @@ class ChachaGame extends FlameGame {
 
   /// L'argent gagné (ou perdu) pendant ce vol, depuis le décollage ou la reprise.
   int get moneyEarned => money - (startMoney ?? 3000);
+
+  /// Ce vol pour le carnet : où il s'est arrêté, ce qu'il a rapporté, combien de temps.
+  FlightRecord _record(bool won) => FlightRecord(
+    DateTime.now(),
+    score,
+    medals,
+    money,
+    currencyAt(year),
+    won,
+    year,
+    earned: moneyEarned,
+    seconds: _flightT,
+    why: won ? '' : _failWhy,
+  );
   double get flightSeconds => _flightT;
 
   bool get canUseReserve => reserve >= 1 && fuel < 90 && phase == FlightPhase.cruising;
@@ -8250,6 +8429,7 @@ class ChachaGame extends FlameGame {
       boost: boost && phase == FlightPhase.cruising,
       stormRun: _finaleT >= 0 && !_autoHome && phase == FlightPhase.cruising,
       stormWave: _finaleT >= 0 && !_autoHome ? _stormWave : 0,
+      countdown: _finaleT >= 0 && !_autoHome && phase == FlightPhase.cruising && t < _countdownUntil && t >= _callUntil,
     );
     final z = _zone;
     zoneHud.value = z == null
@@ -8504,7 +8684,13 @@ class ChachaGame extends FlameGame {
     if (_bT < 0 || _bT < _scene.aerial) _drawTrail(canvas);
     if (phase == FlightPhase.approach) _drawGlidePath(canvas);
     if (phase == FlightPhase.ground) _drawCrew(canvas, behind: true);
+    for (final r in _rings) {
+      _drawRing(canvas, r, front: false);
+    }
     _drawPlane(canvas);
+    for (final r in _rings) {
+      _drawRing(canvas, r, front: true);
+    }
     if (_bT >= 0) _drawBoulevard(canvas, s, front: true);
     if (phase == FlightPhase.crashed || _wrecked) _drawPlaneFire(canvas);
     _drawMaint(canvas);
