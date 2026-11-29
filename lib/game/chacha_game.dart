@@ -69,6 +69,8 @@ class HudState {
     this.nextStage = '',
     this.armor = 0,
     this.boost = false,
+    this.stormRun = false,
+    this.stormWave = 0,
   });
 
   final FlightPhase phase;
@@ -133,6 +135,10 @@ class HudState {
 
   /// TURBO maintenu.
   final bool boost;
+
+  /// La grande tempête de la fin : le pilote tient l'avion (les commandes restent), et la vague en cours (1 à 4).
+  final bool stormRun;
+  final int stormWave;
 }
 
 /// Une pique en lingala, écrite à côté de l'avion comme un message de chat.
@@ -270,12 +276,31 @@ class MoneySwap {
   final int before, after;
   final String from, to;
 
-  String get title => from == 'F' ? 'TES FRANCS DEVIENNENT DES ZAÏRES' : 'TES ZAÏRES DEVIENNENT DES FRANCS CONGOLAIS';
+  String get title => 'Tes ${currencyName(from)} deviennent des ${currencyName(to)}';
 
-  /// La règle de l'échange : celle du jeu, et la vraie quand elle n'est pas la même.
-  String get rate => from == 'F'
-      ? '1 zaïre = 1 000 francs · avant : ${ChachaGame._fmt(before)} F'
-      : 'Dans le jeu : 2 NZ = 1 FC · en 1998 : 1 franc = 100 000 nouveaux zaïres';
+  /// Le jour où les billets ont changé.
+  String get date => switch (to) {
+    'Z' => '24 juin 1967',
+    'NZ' => 'octobre 1993',
+    _ => '30 juin 1998',
+  };
+
+  /// La règle de l'échange, en une ligne courte.
+  String get rate => switch (to) {
+    'Z' => '1 zaïre = 1 000 francs',
+    'NZ' => '1 nouveau zaïre = 3 millions de zaïres',
+    _ => '1 franc congolais = 100 000 nouveaux zaïres',
+  };
+}
+
+/// La grande annonce au milieu de l'écran pendant la tempête de la fin : « VAGUE 2 · MUR D'ORAGES ».
+class StormCall {
+  const StormCall(this.kicker, this.title, this.line, {this.color = 0});
+
+  final String kicker, title, line;
+
+  /// 0 bleu, 1 rouge, 2 or, 3 vert.
+  final int color;
 }
 
 class StagePause {
@@ -964,7 +989,8 @@ class ChachaGame extends FlameGame {
   }
 
   void _stormHit([String what = 'Orage']) {
-    if (invulnerable > 0 || _finaleT >= 0) return;
+    if (_finaleT >= 0) return _finaleJolt(what);
+    if (invulnerable > 0) return;
     if (what == 'Orage') _cry();
     final d = _hurt(10);
     condition = math.max(0, condition - d);
@@ -1155,19 +1181,28 @@ class ChachaGame extends FlameGame {
   // Finale
   final _gifts = <_Particle>[];
 
-  /// La dernière ligne droite commence en octobre 2026 et dure [_finaleLength] secondes,
-  /// le temps d'« Alain Moloto » : les mois défilent, l'avion se pilote seul et dévie
-  /// des orages, puis il descend vers Kinshasa pour le 30 juin 2027.
+  /// La dernière ligne droite commence en octobre 2026 : la grande tempête, pilotée jusqu'en mai,
+  /// puis le pilote automatique descend vers Kinshasa pour le 30 juin 2027.
   static const _finaleFrom = 2026.75;
 
   /// Du Mondial 2026 à l'arrivée, le voyage touche à sa fin : plus d'escale ni de mission, le kérosène suit.
   static const _lastLegFrom = 2026.46;
   bool get _lastLeg => year >= _lastLegFrom;
-  static const _finaleLength = 40.0;
   static const _homeYear = 2027.44;
   double _finaleT = -1, _finaleYear0 = 0, _gapY = 0, _wallX = -1e9;
   int _finaleStep = 0;
   bool _homeApproach = false;
+
+  /// La grande tempête : d'octobre 2026 à la fin d'avril 2027, le pilote tient l'avion pendant [_stormLength]
+  /// secondes (turbulences, murs d'orages, foudre, puis tout à la fois) ; en mai, le pilote automatique prend
+  /// la main et ramène l'avion à N'djili en [_autoLength] secondes, sans traîner.
+  static const _stormEnd = 2027.33, _stormLength = 58.0, _autoLength = 6.0;
+  bool _autoHome = false, _wallCounted = true, _wallHit = false;
+  double _autoT = 0, _rush = 1, _finaleRain = 0, _callUntil = 0;
+  int _stormWave = 0, _wallsPassed = 0, _stormHits = 0;
+
+  /// L'annonce de la vague en cours, au milieu de l'écran.
+  final stormCall = ValueNotifier<StormCall?>(null);
 
   // Cabine qui parle, louange des moments difficiles
   double _nextTalk = 0, _nextComfort = 0, _nextChat = 40;
@@ -2680,26 +2715,41 @@ class ChachaGame extends FlameGame {
     _finaleT = 0;
     _finaleStep = 0;
     _finaleYear0 = year;
+    _autoHome = false;
+    _autoT = 0;
+    _rush = 1;
+    _stormWave = _wallsPassed = _stormHits = 0;
+    _wallX = -1e9;
+    _wallCounted = true;
     boost = turboLock = false;
     mission.value = null;
     cabin.value = null;
     _offerPending = false;
     _clearStage();
+    _hazards.clear();
+    _turbUntil = 0;
+    // Seuls les obstacles de la tempête : plus d'orage au hasard, chaque vague est écrite.
+    _nextSquall = t + 1e6;
     if (passengers == 0) passengers = (type.seats * 0.8).round();
     _song('moloto');
-    // Peu de messages jusqu'à l'arrivée : une annonce par moment, l'une après l'autre ; on regarde le ciel.
     _sponsor = _tow = null;
-    _queueBanner(
-      const FlightBanner('La dernière ligne droite', 'Le pilote automatique te ramène à Kinshasa pour le 30 juin 2027'),
-    );
+    _call('OCTOBRE 2026', 'LA GRANDE TEMPÊTE', 'Tiens l\'avion jusqu\'en mai 2027', color: 2);
     _pushHud();
   }
 
-  /// Un mur d'orages avec un seul passage : le pilote automatique dévie au dernier moment.
+  void _call(String kicker, String title, String line, {int color = 0}) {
+    stormCall.value = StormCall(kicker, title, line, color: color);
+    _callUntil = t + 2.4;
+    onBuzz?.call(60, 120);
+  }
+
+  /// Un mur d'orages avec un seul passage, et une ligne d'étoiles qui montre le trou.
   void _stormWall() {
     final gaps = [_h * 0.25, _h * 0.5, _h * 0.72]..remove(_gapY);
     _gapY = gaps[_rng.nextInt(gaps.length)];
     _wallX = _w + 140 * _unit;
+    _wallCounted = false;
+    _wallHit = false;
     for (var y = _h * 0.12; y <= _h * 0.9; y += _h * 0.13) {
       if ((y - _gapY).abs() < _h * 0.15) continue;
       _clouds.add(
@@ -2712,67 +2762,185 @@ class ChachaGame extends FlameGame {
         ),
       );
     }
+    for (var i = 0; i < 5; i++) {
+      _pickups.add(_Pickup(_PickupKind.star, _wallX - (4 - i) * 46 * _unit, _gapY));
+    }
+  }
+
+  /// Un éclair annoncé : le nuage noir s'allume au-dessus d'une colonne, puis la foudre tombe.
+  void _stormStrike(double aimY, {double ahead = 80}) {
+    final size = _h * 0.4;
+    final y = (aimY - size * 0.55).clamp(_h * 0.06, _h * 0.58);
+    _hazards.add(_Hazard(_HazardKind.strike, _w + ahead * _unit, y, size, _rng.nextDouble()));
+  }
+
+  /// Une rivière d'étoiles en vague : la ligne à suivre dans les turbulences.
+  void _starWave() {
+    for (var i = 0; i < 12; i++) {
+      _pickups.add(
+        _Pickup(
+          _PickupKind.star,
+          _w + (40 + i * 44) * _unit,
+          _h * (0.5 + 0.28 * math.sin(i * 0.55 + _rng.nextDouble())),
+        ),
+      );
+    }
+  }
+
+  /// Secoué par la tempête : un grand choc, des points perdus, mais jamais de chute si près du but.
+  void _finaleJolt(String why) {
+    if (invulnerable > 0 || _autoHome) return;
+    invulnerable = 1.2;
+    _stormHits++;
+    _hazardStreak = 0;
+    if ((_wallX - planeX).abs() < 160 * _unit) _wallHit = true;
+    shake = math.max(shake, 0.6);
+    flash = math.max(flash, 0.35);
+    _turbulence = math.max(_turbulence, 1.0);
+    vy += (_rng.nextBool() ? 1 : -1) * _h * 0.9;
+    score = math.max(0, score - 100);
+    condition = math.max(25, condition - 6);
+    onBuzz?.call(220, 200);
+    HapticFeedback.heavyImpact();
+    _cry();
+    _float('$why · secoué ! −100 points', planeX, planeY - 40 * _unit, const Color(0xFFFFB04A));
+    _pushHud();
+  }
+
+  /// Le mur passé sans toucher un nuage : « Passage parfait ! ».
+  void _checkWall() {
+    if (_wallCounted || _wallX > planeX - 40 * _unit) return;
+    _wallCounted = true;
+    if (_wallHit) return;
+    _wallsPassed++;
+    _hazardStreak++;
+    score += 100;
+    _float('Passage parfait ! +100', planeX, planeY - planeLength * 0.45, ChachaColors.yellow);
+    _burst(planeX, planeY, 20, const [ChachaColors.yellow, Colors.white, Color(0xFF7CF29A)], speed: 240, size: 3);
+    _fly(_FlyKind.star, planeX, planeY, 'points', n: 3);
+    onSound?.call('etoile');
+    _pushHud();
+  }
+
+  /// Les vagues de la tempête, à l'heure dite.
+  void _stormWaves() {
+    final f = _finaleT;
+    switch (_finaleStep) {
+      case 0 when f >= 3:
+        _stormWave = 1;
+        _call('VAGUE 1 / 4', 'TURBULENCES', 'L\'air secoue l\'avion · tiens ta ligne');
+        _turbUntil = t + 9;
+        _turbPower = 0.75;
+        _finaleRain = 0.5;
+        _starWave();
+        _finaleStep++;
+      case 1 when f >= 12.5:
+        _stormWave = 2;
+        _call('VAGUE 2 / 4', 'MUR D\'ORAGES', 'Passe par le trou · suis les étoiles', color: 1);
+        _finaleRain = 0.8;
+        onSwell?.call(1, 5);
+        _stormWall();
+        _finaleStep++;
+      case 2 when f >= 18:
+        _stormWall();
+        _finaleStep++;
+      case 3 when f >= 24:
+        _stormWave = 3;
+        _call('VAGUE 3 / 4', 'LA FOUDRE', 'Le nuage s\'allume avant l\'éclair · ne reste pas dessous', color: 2);
+        _stormStrike(planeY);
+        _stormStrike(planeY < _h * 0.5 ? _h * 0.72 : _h * 0.3, ahead: 380);
+        _finaleStep++;
+      case 4 when f >= 29.5:
+        _stormStrike(planeY);
+        _stormStrike(_h * 0.5, ahead: 330);
+        _finaleStep++;
+      case 5 when f >= 35:
+        _stormWave = 4;
+        _call('VAGUE 4 / 4', 'LE CŒUR DE LA TEMPÊTE', 'Tout à la fois · accroche-toi !', color: 1);
+        _rush = 1.22;
+        _finaleRain = 1;
+        _turbUntil = t + 15;
+        _turbPower = 0.55;
+        flash = 0.5;
+        shake = math.max(shake, 0.4);
+        _stormWall();
+        _finaleStep++;
+      case 6 when f >= 40.5:
+        _stormWall();
+        _stormStrike(_gapY < _h * 0.5 ? _h * 0.75 : _h * 0.25, ahead: 420);
+        _finaleStep++;
+      case 7 when f >= 46:
+        _stormWall();
+        slowMo = 1.2;
+        _finaleStep++;
+      case 8 when f >= 51:
+        // Le calme après la tempête : le ciel s'ouvre, et la prime des passages réussis.
+        _rush = 1;
+        _finaleRain = 0;
+        _turbUntil = 0;
+        _peace = 6;
+        _confetti();
+        final bonus = _wallsPassed * 150 + (_stormHits == 0 ? 500 : 0);
+        score += bonus;
+        _call(
+          _stormHits == 0 ? 'SANS UNE ÉGRATIGNURE' : '$_wallsPassed PASSAGES RÉUSSIS',
+          'LE CIEL S\'OUVRE',
+          bonus > 0 ? 'Bravo, pilote ! +$bonus points' : 'Bravo, tu as traversé la tempête',
+          color: 3,
+        );
+        onSound?.call('etoile');
+        _pushHud();
+        _finaleStep++;
+    }
   }
 
   void _cruiseFinale(double dt, double ts) {
     _finaleT += dt;
-    final scroll = _scroll * ts;
+    if (stormCall.value != null && t >= _callUntil) stormCall.value = null;
+    final scroll = _scroll * ts * _rush;
     worldX += scroll * dt;
     groundSpeed = scroll;
     _wallX -= scroll * dt;
-    final k = (_finaleT / _finaleLength).clamp(0.0, 1.0);
-    year = _finaleYear0 + (_homeYear - _finaleYear0) * k;
     fuel = math.min(100, fuel + dt * 4);
 
-    // L'avion se pilote seul : il garde le cap, puis plonge vers le passage du mur d'orages.
-    final wallAhead = _wallX > planeX - 60 * _unit && _wallX < planeX + 520 * _unit;
-    final cruiseY = _h * (0.45 + 0.08 * math.sin(_finaleT * 0.7));
-    touchTarget = Offset(_w * (wallAhead ? 0.3 : 0.24), wallAhead ? _gapY : cruiseY);
-    _steer(dt);
-
-    switch (_finaleStep) {
-      case 0 when _finaleT >= 9:
-        // Le son très doux remonte : quelque chose arrive.
-        onSwell?.call(1, 5);
-        _queueBanner(
-          const FlightBanner('Orages droit devant', 'Le pilote automatique cherche un passage', color: _warRed),
-        );
-        _finaleStep++;
-      case 1 when _finaleT >= 11:
-        _stormWall();
-        _finaleStep++;
-      case 2 when _finaleT >= 13.5:
-        slowMo = 1.6;
-        shake = 0.35;
-        _finaleStep++;
-      case 3 when _finaleT >= 18:
-        _stormWall();
-        flash = 0.5;
-        _finaleStep++;
-      case 4 when _finaleT >= 20.5:
-        slowMo = 1.4;
-        shake = 0.45;
-        _finaleStep++;
-      case 5 when _finaleT >= 25:
-        _stormWall();
-        _finaleStep++;
-      case 6 when _finaleT >= 27.5:
-        slowMo = 1.2;
-        shake = 0.3;
-        _finaleStep++;
-      case 7 when _finaleT >= 31:
-        // Le calme après la tempête.
-        _peace = 6;
-        _confetti();
-        _queueBanner(
-          const FlightBanner('Le calme après la tempête', 'Le ciel s\'ouvre au-dessus du pays', color: _peaceGreen),
-        );
-        _finaleStep++;
-      case 8 when _finaleT >= _finaleLength:
-        _beginHomecoming();
-        _finaleStep++;
+    if (!_autoHome) {
+      final k = (_finaleT / _stormLength).clamp(0.0, 1.0);
+      year = math.max(year, _finaleYear0 + (_stormEnd - _finaleYear0) * k);
+      if (autopilot) {
+        // Le pilote automatique des démonstrations : il garde le cap et plonge vers le passage du mur.
+        final wallAhead = _wallX > planeX - 60 * _unit && _wallX < planeX + 520 * _unit;
+        final cruiseY = _h * (0.45 + 0.08 * math.sin(_finaleT * 0.7));
+        touchTarget = Offset(_w * (wallAhead ? 0.3 : 0.24), wallAhead ? _gapY : cruiseY);
+      }
+      _steer(dt);
+      // Dans les turbulences, l'air pousse l'avion par à-coups.
+      if (t < _turbUntil) {
+        final gust =
+            (math.sin(t * 5.3) + math.sin(t * 8.9 + 1.7) * 0.6) *
+            _h *
+            0.16 *
+            _turbPower *
+            math.min(1, (_turbUntil - t));
+        planeY = (planeY + gust * dt).clamp(_h * 0.12, _h * 0.88);
+      }
+      _stormWaves();
+      _checkWall();
+      if (_finaleT >= _stormLength) {
+        // Mai 2027 : le pilote automatique prend la main.
+        _autoHome = true;
+        _stormWave = 0;
+        touchTarget = null;
+        boost = false;
+        _call('MAI 2027', 'PILOTE AUTOMATIQUE', 'L\'avion te ramène à Kinshasa pour le 30 juin', color: 2);
+        _pushHud();
+      }
+    } else {
+      _autoT += dt;
+      year = _stormEnd + (_homeYear - _stormEnd) * (_autoT / _autoLength).clamp(0.0, 1.0);
+      touchTarget = Offset(_w * 0.26, _h * (0.42 + 0.04 * math.sin(_autoT)));
+      _steer(dt);
+      if (_autoT >= _autoLength && !_homeApproach) _beginHomecoming();
     }
-
     _spawnHistory();
     _spawnAmbient();
     _checkEras();
@@ -2956,6 +3124,8 @@ class ChachaGame extends FlameGame {
       if ((_indep == 1 || _katangaWaiting) && historyEvents[_nextEvent].year > 1960.5) break;
       // Rien de nouveau tant que les passagers parlent.
       if (_camTalk != null) break;
+      // Pendant la tempête, une fiche attend que la grande annonce soit passée.
+      if (stormCall.value != null) break;
       // La fiche d'une crise dans la crise attend son annonce, après les premiers avions.
       final part = (_zone ?? (_nextZone < warZones.length ? warZones[_nextZone] : null))?.part;
       if (part != null && !_partSaid && _wavesCleared < part.from && historyEvents[_nextEvent].title == part.name) {
@@ -6395,7 +6565,7 @@ class ChachaGame extends FlameGame {
     if (cur != _lastCurrency) {
       // Les francs deviennent des zaïres : l'écran montre l'échange, montant contre montant.
       // Puis, en 1998, les zaïres deviennent des francs congolais.
-      if ((_lastCurrency == 'F' && cur == 'Z') || cur == 'FC') {
+      if ((_lastCurrency == 'F' && cur == 'Z') || cur == 'NZ' || cur == 'FC') {
         moneySwap.value = MoneySwap(
           (money * cashScale).round(),
           (money * scaleFor(cur)).round(),
@@ -7710,7 +7880,7 @@ class ChachaGame extends FlameGame {
 
     // La foudre tombe dans les orages et les zones de turbulence.
     _bolt = math.max(0, _bolt - dt * 4);
-    final stormy = (year < stormUntil && phase == FlightPhase.cruising) || _zone != null;
+    final stormy = (year < stormUntil && phase == FlightPhase.cruising) || _zone != null || _finaleRain > 0.6;
     if (stormy && _bolt == 0 && _rng.nextDouble() < dt * 0.35) {
       _bolt = 1;
       _boltX = _w * (0.35 + _rng.nextDouble() * 0.6);
@@ -8057,6 +8227,8 @@ class ChachaGame extends FlameGame {
       nextStage: _nextStageText(),
       armor: armor,
       boost: boost && phase == FlightPhase.cruising,
+      stormRun: _finaleT >= 0 && !_autoHome && phase == FlightPhase.cruising,
+      stormWave: _finaleT >= 0 && !_autoHome ? _stormWave : 0,
     );
     final z = _zone;
     zoneHud.value = z == null
@@ -8095,7 +8267,10 @@ class ChachaGame extends FlameGame {
     }
 
     final day = (phase.index >= FlightPhase.cruising.index || _takeoffs > 0) ? 1.0 : climb * 0.9;
-    final stormy = math.max(year < stormUntil && phase == FlightPhase.cruising ? 1.0 : 0.0, _zoneFade * 0.75);
+    final stormy = math.max(
+      math.max(year < stormUntil && phase == FlightPhase.cruising ? 1.0 : 0.0, _zoneFade * 0.75),
+      _finaleRain * 0.85,
+    );
     Scenery.sky(canvas, s, day, stormy, slowMo > 0 ? math.min(1, slowMo) : 0);
     if (_zoneFade > 0) {
       // Ciel de guerre : une lueur rouge sombre monte de l'horizon.
@@ -9615,6 +9790,7 @@ class ChachaGame extends FlameGame {
   }
 
   void _hazardHit(String why) {
+    if (_finaleT >= 0) return _finaleJolt(why);
     _hazardStreak = 0;
     _loseLife(why);
     HapticFeedback.mediumImpact();

@@ -405,7 +405,44 @@ class FinaleCountdown extends StatelessWidget {
             scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
             child: c,
           ),
-          child: gold && month == 'janvier'
+          child: hud.stormWave > 0
+              ? Padding(
+                  key: ValueKey('vague ${hud.stormWave}'),
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: GamePanel(
+                    colors: GamePanel.war,
+                    edge: GamePanel.warEdge,
+                    radius: 999,
+                    padding: const EdgeInsets.fromLTRB(12, 3, 12, 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.thunderstorm_rounded, color: Colors.white, size: 16),
+                        const SizedBox(width: 6),
+                        Text(
+                          'TEMPÊTE · VAGUE ${hud.stormWave} / 4',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                        for (var i = 1; i <= 4; i++)
+                          Container(
+                            margin: const EdgeInsets.only(left: 4),
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: i <= hud.stormWave ? Colors.white : const Color(0x55FFFFFF),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              : gold && month == 'janvier'
               ? const Padding(
                   key: ValueKey('bonne'),
                   padding: EdgeInsets.only(bottom: 6),
@@ -681,6 +718,162 @@ class _CountRail extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// La grande annonce de la tempête, au milieu de l'écran, à la manière des jeux de course : le titre arrive
+/// en grand, contouré, penché, rebondit, tremble un peu, puis s'envole. Au-dessus, la vague ; dessous, une phrase.
+class StormCallout extends StatelessWidget {
+  const StormCallout({super.key, required this.game});
+
+  final ChachaGame game;
+
+  static const _palettes = [
+    (GamePanel.blue, GamePanel.blueEdge),
+    (GamePanel.war, GamePanel.warEdge),
+    (GamePanel.gold, GamePanel.goldEdge),
+    (GamePanel.green, GamePanel.greenEdge),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: game.stormCall,
+      builder: (_, call, _) {
+        if (call == null) return const SizedBox.shrink();
+        final (colors, edge) = _palettes[call.color.clamp(0, 3)];
+        return TweenAnimationBuilder<double>(
+          key: ObjectKey(call),
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 2400),
+          builder: (_, v, _) {
+            final inK = Curves.easeOutBack.transform((v / 0.22).clamp(0.0, 1.0));
+            final outK = Curves.easeInCubic.transform(((v - 0.8) / 0.2).clamp(0.0, 1.0));
+            final wobble = v < 0.45 ? math.sin(v * 60) * 0.02 * (1 - v / 0.45) : 0.0;
+            return Align(
+              alignment: const Alignment(0, 0.08),
+              child: Opacity(
+                opacity: (inK.clamp(0.0, 1.0)) * (1 - outK),
+                child: Transform.translate(
+                  offset: Offset(0, -60 * outK),
+                  child: Transform.rotate(
+                    angle: -0.06 + wobble,
+                    child: Transform.scale(
+                      scale: 2.0 - 1.0 * inK + 0.15 * outK,
+                      // Toujours dans l'écran, même sur un petit téléphone couché.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.74),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GamePanel(
+                                colors: colors,
+                                edge: edge,
+                                radius: 999,
+                                padding: const EdgeInsets.fromLTRB(14, 3, 14, 4),
+                                child: Text(
+                                  call.kicker,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 2,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              _Outlined(call.title, edge: edge, fill: colors.first),
+                              const SizedBox(height: 4),
+                              GamePanel(
+                                colors: GamePanel.white,
+                                edge: GamePanel.whiteEdge,
+                                radius: 999,
+                                padding: const EdgeInsets.fromLTRB(14, 3, 14, 5),
+                                child: Text(
+                                  call.line,
+                                  style: const TextStyle(
+                                    color: Color(0xFF14233F),
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                    shadows: [],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Un grand titre de jeu : un épais contour de couleur, le blanc par-dessus et une ombre portée.
+class _Outlined extends StatelessWidget {
+  const _Outlined(this.text, {required this.edge, required this.fill});
+
+  final String text;
+  final Color edge, fill;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 40.0;
+    return Stack(
+      children: [
+        Transform.translate(
+          offset: const Offset(0, 4),
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: size,
+              fontWeight: FontWeight.w900,
+              height: 1.05,
+              foreground: Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 9
+                ..strokeJoin = StrokeJoin.round
+                ..color = Color.lerp(edge, Colors.black, 0.3)!,
+            ),
+          ),
+        ),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: size,
+            fontWeight: FontWeight.w900,
+            height: 1.05,
+            foreground: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 9
+              ..strokeJoin = StrokeJoin.round
+              ..color = edge,
+          ),
+        ),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: size,
+            fontWeight: FontWeight.w900,
+            height: 1.05,
+            foreground: Paint()
+              ..shader = LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Color.lerp(fill, Colors.white, 0.55)!],
+              ).createShader(const Rect.fromLTWH(0, 0, 10, size * 1.05)),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1294,8 +1487,9 @@ class ShoutBubble extends StatelessWidget {
   }
 }
 
-/// Les francs deviennent des zaïres (24 juin 1967) : le montant du pilote fond de 1 000 à 1 sous ses yeux,
-/// dans une carte de jeu dorée, puis la carte s'en va.
+/// Le bureau de change : quand la monnaie change (1967, 1993, 1998), un grand panneau doré montre l'ancien billet
+/// qui s'en va, le nouveau qui arrive, le montant du pilote qui se convertit sous ses yeux et la règle de l'échange.
+/// À la fin, le panneau rapetisse et file vers l'argent du pilote, en haut à droite : c'est là qu'est son argent.
 class MoneySwapView extends StatefulWidget {
   const MoneySwapView({super.key, required this.game});
 
@@ -1306,7 +1500,7 @@ class MoneySwapView extends StatefulWidget {
 }
 
 class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProviderStateMixin {
-  static const _seconds = 5.5;
+  static const _seconds = 6.6;
   // Créée tout de suite : créée seulement à la fermeture de l'écran, elle cherchait un parent déjà parti.
   late final AnimationController _c;
   MoneySwap? _swap;
@@ -1314,7 +1508,10 @@ class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
-    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 5500));
+    _c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: (_seconds * 1000).round()),
+    );
     widget.game.moneySwap.addListener(_start);
     _start();
   }
@@ -1339,7 +1536,7 @@ class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProvider
     final s = v.abs().toString();
     final b = StringBuffer(v < 0 ? '-' : '');
     for (var i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) b.write('\u202f');
+      if (i > 0 && (s.length - i) % 3 == 0) b.write(' ');
       b.write(s[i]);
     }
     return b.toString();
@@ -1357,97 +1554,282 @@ class _MoneySwapViewState extends State<MoneySwapView> with SingleTickerProvider
       animation: _c,
       builder: (_, _) {
         if (_c.value <= 0 || _c.value >= 1) return const SizedBox.shrink();
-        final pop = _step(0, 0.55, Curves.easeOutBack);
-        final out = 1 - _step(_seconds - 0.5, 0.5);
-        // Le montant fond : 1,2 s pour passer des francs aux zaïres.
-        final melt = _step(1.1, 1.3, Curves.easeInOutCubic);
+        final pop = _step(0, 0.6, Curves.elasticOut);
+        // L'échange : l'ancien billet part, les pièces filent, le nouveau arrive et le montant se convertit.
+        final melt = _step(1.2, 1.5, Curves.easeInOutCubic);
         final shown = (swap.before + (swap.after - swap.before) * melt).round();
-        final zaire = melt > 0.5;
-        final flip = (1 - (melt - 0.5).abs() * 2).clamp(0.0, 1.0);
-        return Align(
-          alignment: const Alignment(0, -0.62),
-          child: Opacity(
-            opacity: out,
-            child: Transform.scale(
-              scale: 0.6 + 0.4 * pop,
-              child: GamePanel(
-                colors: GamePanel.gold,
-                edge: GamePanel.goldEdge,
-                radius: 18,
-                padding: const EdgeInsets.fromLTRB(16, 9, 16, 10),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      swap.title,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.6,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+        final done = melt >= 1;
+        // Puis le panneau file vers l'argent, en haut à droite.
+        final fly = _step(_seconds - 0.85, 0.8, Curves.easeInCubic);
+        return Stack(
+          children: [
+            // Un voile léger derrière, le temps de l'échange : on comprend que c'est important.
+            Positioned.fill(child: ColoredBox(color: Color.fromRGBO(0, 8, 30, 0.35 * pop.clamp(0.0, 1.0) * (1 - fly)))),
+            Align(
+              alignment: Alignment.lerp(const Alignment(0, -0.2), const Alignment(0.92, -0.98), fly)!,
+              child: Transform.scale(
+                scale: (0.5 + 0.5 * pop) * (1 - 0.82 * fly),
+                child: Opacity(
+                  opacity: 1 - fly * fly,
+                  child: SizedBox(
+                    width: 480,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.topCenter,
                       children: [
-                        _bill(swap.from, const Color(0xFF7A5A2E), 1 - melt),
-                        const SizedBox(width: 10),
-                        Transform(
-                          alignment: Alignment.center,
-                          transform: Matrix4.identity()..rotateX(flip * 1.2),
-                          child: Text(
-                            '${_fmt(shown)} ${zaire ? swap.to : swap.from}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
-                              fontWeight: FontWeight.w900,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                              shadows: [Shadow(color: Color(0x66000000), offset: Offset(0, 2), blurRadius: 3)],
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: GamePanel(
+                            colors: GamePanel.gold,
+                            edge: GamePanel.goldEdge,
+                            radius: 20,
+                            padding: const EdgeInsets.fromLTRB(16, 22, 16, 12),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  swap.title,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 74,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      _billSide(swap.from, 1 - melt * 0.6, -1),
+                                      Expanded(child: _Coins(t: _step(1.0, 1.9, Curves.linear))),
+                                      _billSide(swap.to, 0.25 + 0.75 * melt, 1),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                // Le montant du pilote : il se convertit, puis il se pose en vert.
+                                GamePanel(
+                                  colors: done ? GamePanel.green : GamePanel.white,
+                                  edge: done ? GamePanel.greenEdge : GamePanel.whiteEdge,
+                                  radius: 999,
+                                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        done ? Icons.account_balance_wallet_rounded : Icons.sync_rounded,
+                                        color: done ? Colors.white : const Color(0xFF1748C2),
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '${_fmt(shown)} ${melt > 0.5 ? swap.to : swap.from}',
+                                        style: TextStyle(
+                                          color: done ? Colors.white : const Color(0xFF14233F),
+                                          fontSize: 26,
+                                          height: 1.1,
+                                          fontWeight: FontWeight.w900,
+                                          fontFeatures: const [FontFeature.tabularFigures()],
+                                          shadows: done ? null : const [],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 7),
+                                Opacity(
+                                  opacity: _step(2.8, 0.5),
+                                  child: Text(
+                                    '${swap.rate} · ton argent est déjà changé',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        _bill(swap.to, swap.to == 'FC' ? const Color(0xFF1F6FB8) : const Color(0xFF1E7A3C), melt),
+                        // Le ruban rouge en haut : la nouvelle monnaie et sa date.
+                        GamePanel(
+                          colors: GamePanel.war,
+                          edge: GamePanel.warEdge,
+                          radius: 999,
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 5),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.currency_exchange_rounded, color: Colors.white, size: 16),
+                              const SizedBox(width: 6),
+                              Text(
+                                'NOUVELLE MONNAIE · ${swap.date.toUpperCase()}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    Opacity(
-                      opacity: _step(2.3, 0.6),
-                      child: Text(
-                        swap.rate,
-                        style: const TextStyle(color: Color(0xFFFFF4CC), fontSize: 12, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         );
       },
     );
   }
 
-  /// Un petit billet : l'ancien s'efface, le nouveau arrive.
-  Widget _bill(String code, Color color, double k) => Opacity(
-    opacity: 0.25 + 0.75 * k,
-    child: Transform.scale(
-      scale: 0.8 + 0.2 * k,
-      child: Container(
-        width: 38,
-        height: 24,
+  /// Un billet et son nom : l'ancien (à gauche) pâlit et penche, le nouveau (à droite) arrive en tournant.
+  Widget _billSide(String code, double k, int side) {
+    final turn = side < 0 ? -0.12 * (1 - k) : 0.5 * (1 - k);
+    return Opacity(
+      opacity: k.clamp(0.0, 1.0),
+      child: Transform(
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1.5),
-        ),
-        child: Text(
-          code,
-          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.002)
+          ..rotateY(turn)
+          ..scaleByDouble(0.8 + 0.2 * k, 0.8 + 0.2 * k, 1, 1),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _Bill(code),
+            const SizedBox(height: 3),
+            Text(
+              currencyName(code).toUpperCase(),
+              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1),
+            ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+/// Un billet en relief : la vraie photo quand on l'a (zaïre, nouveau zaïre, franc congolais), sinon un billet dessiné.
+class _Bill extends StatelessWidget {
+  const _Bill(this.code);
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = switch (code) {
+      'Z' => archivePhotos['billet1z'],
+      'NZ' => archivePhotos['billetnz'],
+      'FC' => archivePhotos['billet1f'],
+      _ => null,
+    };
+    return Container(
+      width: 96,
+      height: 52,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Colors.white, width: 2.5),
+        color: const Color(0xFF6E8F4E),
+        boxShadow: const [BoxShadow(color: Color(0x88000000), offset: Offset(0, 3), blurRadius: 3)],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: photo != null
+          ? Image.asset(photo.asset, fit: BoxFit.cover, cacheWidth: 260, errorBuilder: (_, _, _) => _drawn())
+          : _drawn(),
+    );
+  }
+
+  /// Le billet dessiné : un fond vert, un médaillon, et le nom de la monnaie.
+  Widget _drawn() => Container(
+    decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF9DB872), Color(0xFF5E7E40)])),
+    child: Row(
+      children: [
+        const SizedBox(width: 6),
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0x55FFFFFF),
+            border: Border.all(color: const Color(0xAAFFFFFF), width: 1.5),
+          ),
+          child: const Icon(Icons.account_balance_rounded, color: Colors.white, size: 17),
+        ),
+        Expanded(
+          child: Center(
+            child: Text(
+              code,
+              style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ),
+      ],
     ),
   );
+}
+
+/// Les pièces dorées qui filent de l'ancien billet vers le nouveau, sur une flèche.
+class _Coins extends StatelessWidget {
+  const _Coins({required this.t});
+
+  final double t;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _CoinsPainter(t), size: const Size.fromHeight(74));
+}
+
+class _CoinsPainter extends CustomPainter {
+  _CoinsPainter(this.t);
+
+  final double t;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final y = s.height * 0.4;
+    // La flèche, en pointillés blancs.
+    final dash = Paint()
+      ..color = const Color(0xCCFFFFFF)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (var x = 8.0; x < s.width - 22; x += 12) {
+      c.drawLine(Offset(x, y), Offset(x + 5, y), dash);
+    }
+    c.drawPath(
+      Path()
+        ..moveTo(s.width - 20, y - 8)
+        ..lineTo(s.width - 8, y)
+        ..lineTo(s.width - 20, y + 8)
+        ..close(),
+      Paint()..color = Colors.white,
+    );
+    if (t <= 0 || t >= 1) return;
+    // Cinq pièces qui sautent en arc l'une après l'autre.
+    for (var i = 0; i < 5; i++) {
+      final k = ((t - i * 0.12) / 0.5).clamp(0.0, 1.0);
+      if (k <= 0 || k >= 1) continue;
+      final p = Offset(8 + (s.width - 24) * k, y - math.sin(k * math.pi) * 26);
+      c.drawCircle(p + const Offset(0, 2), 8, Paint()..color = const Color(0xFF8A4E00));
+      c.drawCircle(p, 8, Paint()..color = const Color(0xFFFFD84A));
+      c.drawCircle(
+        p,
+        8,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = Colors.white,
+      );
+      c.drawCircle(p, 3.5, Paint()..color = const Color(0xFFF5A800));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CoinsPainter old) => old.t != t;
 }

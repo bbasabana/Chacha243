@@ -299,6 +299,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             IgnorePointer(
               child: MoneySwapView(key: ObjectKey(_game.moneySwap), game: _game),
             ),
+            // Pendant la tempête : la vague annoncée en grand, au milieu, devant les fiches.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: StormCallout(key: ObjectKey(_game), game: _game),
+              ),
+            ),
             IgnorePointer(
               child: MaintenanceCard(key: ObjectKey(_game.maint), game: _game),
             ),
@@ -631,7 +637,7 @@ class _Hud extends StatelessWidget {
                 ),
               ),
             if (!modal &&
-                !hud.finale &&
+                (!hud.finale || hud.stormRun) &&
                 !scene &&
                 !game.stranded &&
                 (flying || p == FlightPhase.ready || p == FlightPhase.rolling))
