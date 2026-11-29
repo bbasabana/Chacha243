@@ -310,13 +310,15 @@ class StormCall {
   final bool low;
 }
 
-/// Une arche du dernier mois : l'avion passe dedans, et chacune compte un jour de moins avant le 30 juin.
+/// Une arche : l'avion passe dedans. En mai 2027, chacune compte les jours avant le 30 juin ; dans les moments
+/// bonus d'avant, elle porte son numéro.
 class _Ring {
-  _Ring(this.x, this.y, this.days, this.style);
+  _Ring(this.x, this.y, this.text, this.style);
 
   double x;
   final double y;
-  final int days, style;
+  final String text;
+  final int style;
   bool done = false, passed = false;
 
   /// Le moment où l'avion l'a traversée : l'arche grandit et s'efface.
@@ -1232,8 +1234,18 @@ class ChachaGame extends FlameGame {
   int _finaleMonth = -1;
   double _countdownUntil = 0;
 
-  /// Les arches de mai et juin, et combien l'avion en a passé.
+  /// Les arches de mai et juin, ou celles d'un moment bonus.
   final _rings = <_Ring>[];
+
+  /// Les moments bonus d'avant 2027 : quelques années calmes, loin des guerres, une course à la Subway Surfers.
+  /// 0 : les arches ; 1 : l'ouragan (turbulences, vitesse, un mur d'orages) ; 2 : les arches dans l'ouragan.
+  static const _bonusYears = [1968.3, 1981.4, 1988.6, 2006.4, 2018.3];
+  static const _bonusKinds = [0, 1, 0, 1, 2];
+  int _bonusNext = 0, _bonusKind = 0, _bonusStep = 0;
+  double _bonusT = -1;
+
+  /// La prochaine grande annonce « Orage en vue » possible.
+  double _nextStormCall = 0;
 
   /// L'annonce de la vague en cours, au milieu de l'écran.
   final stormCall = ValueNotifier<StormCall?>(null);
@@ -2396,7 +2408,7 @@ class ChachaGame extends FlameGame {
           (p.kind == _PickupKind.fuel && fuel < 55 && goal.kind == _PickupKind.star);
       if (better) goal = p;
     }
-    var y = goal?.y ?? _h * 0.45;
+    var y = _rings.where((r) => !r.done).firstOrNull?.y ?? goal?.y ?? _h * 0.45;
     for (final c in _clouds) {
       if (blind || !c.storm || c.x < planeX - c.r || c.x > planeX + 420 * _unit) continue;
       if ((y - c.y).abs() < c.r * 2.4) y = c.y + (planeY > c.y ? 1 : -1) * c.r * 2.6;
@@ -2513,13 +2525,18 @@ class ChachaGame extends FlameGame {
   double get _scroll => _unit * 490 * (boost ? 1.6 : 1) * (0.8 + type.speed * 0.4);
 
   void _cruise(double dt, double ts) {
+    if (stormCall.value != null && t >= _callUntil) stormCall.value = null;
     if (_finaleT >= 0) return _cruiseFinale(dt, ts);
     if (_bT >= 0) return _cruiseBoulevard(dt);
     // La descente sur le boulevard attend un ciel sans message : le calendrier s'arrête pour elle.
     final scene = _boulevardDue;
     if (scene >= 0 && _checkBoulevard(scene, dt)) return;
-    final scroll = _scroll * ts;
+    // Pendant un moment bonus, l'avion file plus vite.
+    final scroll = _scroll * ts * _rush;
     worldX += scroll * dt;
+    for (final r in _rings) {
+      r.x -= scroll * dt;
+    }
     groundSpeed = scroll;
     _flightT += dt;
     _stageT += dt;
@@ -2533,7 +2550,7 @@ class ChachaGame extends FlameGame {
           _calendarBoost *
           _storyPace *
           _gapBoost *
-          (_indep == 1 || _maintT >= 0 || scene >= 0
+          (_indep == 1 || _maintT >= 0 || scene >= 0 || _bonusT >= 0
               ? 0
               : (_nextZone == 0 ? (_katangaWaiting ? 0.06 : 1) : (_airT < 14 ? 0.06 : 1)));
       if (_songHold case (final from, final y0, final until, final secs)) {
@@ -2641,7 +2658,13 @@ class ChachaGame extends FlameGame {
       _setPhase(FlightPhase.crashed);
       return;
     }
-    if (!_lastLeg && _offerCalm && !_offerPending && _calmForStop && t >= _nextOffer && (fuel < 35 || condition < 30)) {
+    if (!_lastLeg &&
+        _bonusT < 0 &&
+        _offerCalm &&
+        !_offerPending &&
+        _calmForStop &&
+        t >= _nextOffer &&
+        (fuel < 35 || condition < 30)) {
       _offerStopover();
     }
     _checkMission();
@@ -2657,12 +2680,20 @@ class ChachaGame extends FlameGame {
     if (fuel < (_listening ? 10 : 22) && fuel + reserve < 30 && t >= _nextFuelAlert && !_offerPending) _fuelAlert();
     // La question attend un moment sans message, dix secondes après une étape. À sec, elle n'attend plus.
     final calm = _onStage == null && _cues.isEmpty && cabin.value == null && t >= _pauseClosedAt + 10;
-    if ((fuel < 25 && calm || fuel < 8 && t >= _pauseClosedAt + 4) && _quizCount < 3 && t >= _nextQuiz || quizNow) {
+    if (_bonusT < 0 && (fuel < 25 && calm || fuel < 8 && t >= _pauseClosedAt + 4) && _quizCount < 3 && t >= _nextQuiz ||
+        quizNow) {
       quizNow = false;
       _askQuiz();
     }
     // Le kit attend que la fiche d'histoire soit lue : on n'apprend pas en esquivant.
-    if (t >= _nextKit && (fuel < 55 || condition < 55) && card.value == null && turningPoint.value == null) _spawnKit();
+    if (t >= _nextKit &&
+        (fuel < 55 || condition < 55) &&
+        card.value == null &&
+        turningPoint.value == null &&
+        _bonusT < 0 &&
+        stormCall.value == null) {
+      _spawnKit();
+    }
     // La réserve se verse toute seule quand le réservoir descend à 12 %.
     if (fuel < 12 && reserve >= 1) {
       useReserve(auto: true);
@@ -2702,6 +2733,7 @@ class ChachaGame extends FlameGame {
     _spawnHistory();
     _spawnAmbient();
     _checkEras();
+    _bonusT >= 0 ? _updateBonus(dt) : _checkBonus();
     // Une reprise entre 1997 et 2001 retrouve « Franc congolais ».
     if (year >= 1997.38 && year < 2001 && phase == FlightPhase.cruising && _finaleT < 0) _startFranc();
 
@@ -3025,7 +3057,7 @@ class ChachaGame extends FlameGame {
       final at = 1.6 + i * 1.15;
       final y = _stormEnd + (_homeYear - _stormEnd) * (at / _autoLength);
       final days = math.max(1, ((2027.4945 - y) * 365).ceil());
-      _rings.add(_Ring(planeX + speed * at, _h * (0.5 + 0.12 * math.sin(i * 1.25 + 0.6)), days, i % 3));
+      _rings.add(_Ring(planeX + speed * at, _h * (0.5 + 0.12 * math.sin(i * 1.25 + 0.6)), 'J-$days', i % 3));
     }
   }
 
@@ -3040,7 +3072,7 @@ class ChachaGame extends FlameGame {
       r.passed = true;
       r.at = t;
       score += 50;
-      _float('J-${r.days} · +50', planeX + planeLength * 0.2, r.y - _ringRy - 8 * _unit, ChachaColors.yellow);
+      _float('${r.text} · +50', planeX + planeLength * 0.2, r.y - _ringRy - 8 * _unit, ChachaColors.yellow);
       _burst(
         r.x,
         r.y,
@@ -3108,7 +3140,7 @@ class ChachaGame extends FlameGame {
     // L'étiquette du jour, sur le côté de l'arche.
     final label = r.label ??= TextPainter(
       text: TextSpan(
-        text: 'J-${r.days}',
+        text: r.text,
         style: TextStyle(color: Colors.white, fontSize: 14 * _unit, fontWeight: FontWeight.w900),
       ),
       textDirection: TextDirection.ltr,
@@ -3129,6 +3161,108 @@ class ChachaGame extends FlameGame {
         ..color = Colors.white,
     );
     label.paint(canvas, Offset(tag.left + 9 * _unit, tag.top + 3 * _unit));
+  }
+
+  /// Rien à lire, aucun avion, aucune guerre en vue : une grande annonce peut passer seule.
+  bool get _calmForCall =>
+      _zone == null &&
+      _finaleT < 0 &&
+      _bT < 0 &&
+      _indep != 1 &&
+      _maintT < 0 &&
+      phase == FlightPhase.cruising &&
+      _quiet &&
+      card.value == null &&
+      banner.value == null &&
+      radio.value == null &&
+      planeCard.value == null &&
+      cabin.value == null &&
+      stormCall.value == null &&
+      !_offerPending &&
+      _jets.isEmpty &&
+      !_pickups.any((p) => p.event != null);
+
+  /// Un moment bonus attend son année et un ciel calme ; s'il n'en trouve pas, il laisse passer cette année-là.
+  void _checkBonus() {
+    while (_bonusNext < _bonusYears.length && year > _bonusYears[_bonusNext] + 2.5) {
+      _bonusNext++;
+    }
+    if (_bonusNext >= _bonusYears.length || year < _bonusYears[_bonusNext] || !_calmForCall) return;
+    // Pas de guerre qui commence pendant la course.
+    if (_nextZone < warZones.length && warZones[_nextZone].from - year < 1.2) return;
+    _startBonus();
+  }
+
+  void _startBonus() {
+    final y = _bonusYears[_bonusNext].floor();
+    _bonusKind = _bonusKinds[_bonusNext++];
+    _bonusT = 0;
+    _bonusStep = 0;
+    _rings.clear();
+    _calmUntil = math.max(_calmUntil, t + 18);
+    switch (_bonusKind) {
+      case 0:
+        _call('$y · MOMENT BONUS', 'LES ARCHES', 'Passe dans les cercles · +50 chacun', color: 2);
+        _rush = 1.25;
+        _bonusRings();
+      case 1:
+        _call('$y · ZONE DE TURBULENCE', 'L\'OURAGAN', 'L\'avion file · tiens ta ligne', color: 1);
+        _rush = 1.35;
+        _turbUntil = t + 9;
+        _turbPower = 0.7;
+        _finaleRain = 0.7;
+        onSwell?.call(1, 4);
+        _starWave();
+      default:
+        _call('$y · MOMENT BONUS', 'ARCHES DANS L\'OURAGAN', 'Tiens ta ligne · passe dans les cercles', color: 1);
+        _rush = 1.3;
+        _turbUntil = t + 9;
+        _turbPower = 0.45;
+        _finaleRain = 0.6;
+        _bonusRings();
+    }
+    _pushHud();
+  }
+
+  /// Six arches en vague devant l'avion, une toutes les 1,2 seconde, après l'annonce.
+  void _bonusRings() {
+    final speed = _scroll * _rush;
+    for (var i = 0; i < 6; i++) {
+      final at = 2.2 + i * 1.2;
+      _rings.add(_Ring(planeX + speed * at, _h * (0.5 + 0.14 * math.sin(i * 1.3 + 0.4)), '${i + 1}/6', i % 3));
+    }
+  }
+
+  void _updateBonus(double dt) {
+    _bonusT += dt;
+    if (_rings.isNotEmpty) _checkRings();
+    switch (_bonusStep) {
+      case 0 when _bonusKind == 1 && _bonusT >= 4.5:
+        // L'ouragan : un mur d'orages, un seul passage, les étoiles montrent le trou.
+        _stormWall();
+        _bonusStep = 1;
+      case 0 || 1 when _bonusKind == 1 ? _bonusT >= 10 : _rings.every((r) => r.done) && _bonusT >= 2:
+        _rush = 1;
+        _finaleRain = 0;
+        _turbUntil = math.min(_turbUntil, t + 0.5);
+        final n = _rings.where((r) => r.passed).length;
+        final perfect = n == _rings.length;
+        final bonus = _bonusKind == 1 ? 200 : (perfect ? 300 : n * 20);
+        score += bonus;
+        _call(
+          _bonusKind == 1 ? 'LE CALME REVIENT' : '$n / ${_rings.length} ARCHES',
+          _bonusKind == 1 ? 'BIEN TENU !' : (perfect ? 'PARFAIT !' : 'BIEN JOUÉ !'),
+          bonus > 0 ? '+$bonus points' : 'La prochaine fois, toutes !',
+          color: 3,
+        );
+        _burst(planeX, planeY, 24, const [ChachaColors.yellow, Colors.white, Color(0xFF7CF29A)], speed: 260, size: 3);
+        onSound?.call('etoile');
+        _bonusStep = 2;
+        _pushHud();
+      case 2 when t >= _callUntil:
+        _bonusT = -1;
+        _rings.clear();
+    }
   }
 
   /// Début juin 2027 : « Indépendance Cha Cha » prend le relais et l'avion descend vers N'djili.
@@ -3310,8 +3444,8 @@ class ChachaGame extends FlameGame {
       if ((_indep == 1 || _katangaWaiting) && historyEvents[_nextEvent].year > 1960.5) break;
       // Rien de nouveau tant que les passagers parlent.
       if (_camTalk != null) break;
-      // Pendant la tempête, une fiche attend que la grande annonce soit passée.
-      if (stormCall.value != null) break;
+      // Pendant la tempête ou un moment bonus, une fiche attend que la grande annonce soit passée.
+      if (stormCall.value != null || _bonusT >= 0) break;
       // La fiche d'une crise dans la crise attend son annonce, après les premiers avions.
       final part = (_zone ?? (_nextZone < warZones.length ? warZones[_nextZone] : null))?.part;
       if (part != null && !_partSaid && _wavesCleared < part.from && historyEvents[_nextEvent].title == part.name) {
@@ -3485,6 +3619,11 @@ class ChachaGame extends FlameGame {
         _clouds.add(_Cloud(_w + (120 + i * 140) * _unit, y, _unit * (30 + _rng.nextDouble() * 18), 1, storm: true));
       }
       if (n > 1) _talk(TalkMoment.storm);
+      // Plusieurs orages d'un coup : la grande annonce, vite, si rien d'autre n'est à lire.
+      if (n > 1 && t >= _nextStormCall && _calmForCall) {
+        _nextStormCall = t + 150;
+        _call('ATTENTION', 'ORAGE EN VUE', 'Esquive les nuages noirs', color: 1);
+      }
     }
     if (t >= _nextStar) {
       _nextStar = t + 1.3 + _rng.nextDouble();
