@@ -7,6 +7,7 @@ import '../data/aircraft_types.dart';
 import '../data/archive.dart';
 import '../data/history_events.dart';
 import '../game/screen_widget.dart';
+import 'widget_offer.dart';
 import '../theme/chacha_colors.dart';
 import 'flight_log.dart';
 import 'glass.dart';
@@ -55,8 +56,9 @@ class _JourneyScreenState extends State<JourneyScreen> with TickerProviderStateM
       if (t.from.floor() == year) t,
   ];
 
-  /// Le téléphone sait poser le widget du jeu sur l'écran d'accueil.
-  bool _canPin = false;
+  /// Le widget du jeu existe (Android) : le bouton reste toujours là, même quand le téléphone ne sait pas
+  /// le poser seul (on explique alors comment le poser à la main).
+  final _canPin = ScreenWidget.available;
 
   double _x(int year) => _margin + (year - JourneyScreen.first) * _gap;
   double _y(int year, double h) => h * 0.52 + math.sin((year - JourneyScreen.first) * 0.85) * h * 0.2;
@@ -64,9 +66,6 @@ class _JourneyScreenState extends State<JourneyScreen> with TickerProviderStateM
   @override
   void initState() {
     super.initState();
-    ScreenWidget.canPin().then((ok) {
-      if (ok && mounted) setState(() => _canPin = true);
-    });
     // On arrive au début du voyage, puis la route défile jusqu'à l'année où l'on est.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!_scroll.hasClients) return;
@@ -302,7 +301,7 @@ class _JourneyScreenState extends State<JourneyScreen> with TickerProviderStateM
                   bottom: 16,
                   child: SafeArea(
                     child: GestureDetector(
-                      onTap: ScreenWidget.pin,
+                      onTap: () => addHomeWidget(context),
                       child: const GamePanel(
                         padding: EdgeInsets.fromLTRB(12, 9, 14, 10),
                         child: Row(

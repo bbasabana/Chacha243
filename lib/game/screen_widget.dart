@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:quick_actions/quick_actions.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Le widget de l'écran d'accueil (Android) et les raccourcis de l'icône, par un appui long (Android et iPhone).
 class ScreenWidget {
@@ -44,6 +45,41 @@ class ScreenWidget {
       await HomeWidget.requestPinWidget(qualifiedAndroidName: _provider);
     } catch (_) {}
   }
+
+  /// Le widget est déjà sur l'écran d'accueil.
+  static Future<bool> placed() async {
+    if (!_android) return false;
+    try {
+      return (await HomeWidget.getInstalledWidgets()).isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static const _kOffered = 'chacha243.widget_propose';
+
+  /// Le jeu propose le widget une seule fois, de lui-même, après le premier vol (Android seulement) ;
+  /// pas s'il est déjà posé. Ensuite, il reste le bouton du parcours.
+  static Future<bool> offerDue() async {
+    if (!_android) return false;
+    try {
+      if ((await SharedPreferences.getInstance()).getBool(_kOffered) ?? false) return false;
+    } catch (_) {
+      return false;
+    }
+    if (!await placed()) return true;
+    await offered();
+    return false;
+  }
+
+  static Future<void> offered() async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_kOffered, true);
+    } catch (_) {}
+  }
+
+  /// Le widget existe sur Android : le bouton du parcours reste, même quand le téléphone ne sait pas le poser seul.
+  static bool get available => _android;
 
   /// Ce que le joueur a touché pour ouvrir le jeu : « continuer », « parcours » ou « decoller ».
   static final opened = ValueNotifier<String?>(null);

@@ -27,6 +27,7 @@ import 'share_card.dart';
 import 'soft_dialog.dart';
 import 'timeline_screen.dart';
 import 'top_pilots.dart';
+import 'widget_offer.dart';
 
 /// L'accueil : l'avion dessine la diagonale du drapeau dans le ciel, comme sur l'icône.
 class HomeScreen extends StatefulWidget {
@@ -137,8 +138,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     await Music.instance.stop();
     if (!mounted) return;
     await Navigator.of(context).push(_fade(GameScreen(type: selectedAircraft.value, resume: from)));
-    _loadSaved();
+    await _loadSaved();
     Music.instance.play('chacha', loop: true);
+    // Après le premier vol, une seule fois : poser le widget du jeu sur l'écran d'accueil (Android).
+    if (mounted && !kIsWeb) await offerHomeWidget(context, year: _saved?.year ?? 1960);
   }
 
   void _hangar() => Navigator.of(context).push(_fade(const HangarScreen()));
