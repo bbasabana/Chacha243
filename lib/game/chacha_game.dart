@@ -5388,6 +5388,8 @@ class ChachaGame extends FlameGame {
     'tabuley': (1971.81, 0.0),
     // La musique de Papa Wemba : rien d'autre jusqu'à la fin, puis quelques secondes de calme avant le Kasaï.
     'wemba': (2016.36, 6.0),
+    // La musique de Wenge Musica : rien d'autre jusqu'à la fin, puis quelques secondes de calme avant l'UDPS (février 1982).
+    'wenge': (1981.95, 4.0),
   };
 
   /// Une chanson qui retient le calendrier : quand elle a commencé, l'année d'alors, l'année visée, sa durée.
@@ -5411,9 +5413,9 @@ class ChachaGame extends FlameGame {
     // « Ali, boma ye ! » et « Chevalier du Léopard » se laissent écouter : le calendrier attend la fin de la chanson.
     if (_songYears[key] case (final until, final more) when year < until) {
       _songHold = (t, year, until, (momentSongs[key]?.seconds ?? 48) + more);
-      // Pour Papa Wemba, le ciel reste calme pendant toute la chanson : ni orage, ni mission, ni repas.
+      // Pour Papa Wemba et Wenge Musica, le ciel reste calme pendant toute la chanson : ni orage, ni mission, ni repas.
       // (La question du kérosène peut encore venir : sans elle, un réservoir vide ferait tomber l'avion.)
-      if (key == 'wemba') {
+      if (key == 'wemba' || key == 'wenge') {
         final quiet = t + _songHold!.$4 + 4;
         _calmUntil = math.max(_calmUntil, quiet);
         _nextMission = math.max(_nextMission, quiet);

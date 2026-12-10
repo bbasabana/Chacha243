@@ -754,7 +754,9 @@ const momentSongs = <String, MomentSong>{
     fadeIn: 1,
   ),
   'viva': MomentSong('afrique/tam-tam-village.mp3', 'Tam-tams de la route', 'Chacha 243', seconds: 70),
-  'wenge': MomentSong('afrique/tam-tam-village.mp3', 'Tam-tams de la route', 'Chacha 243', seconds: 66),
+  // La naissance de Wenge Musica, juillet 1981 : 30 secondes de rumba, écoutées jusqu'au bout ;
+  // aucun autre moment ne vient pendant la musique.
+  'wenge': MomentSong('afrique/rumba-jeunesse.mp3', 'La jeunesse', 'Chacha 243', seconds: 30, level: 0.6, fadeIn: 0.5),
   'koffi': MomentSong('afrique/tam-tam-village.mp3', 'Tam-tams de la route', 'Chacha 243', seconds: 70),
   'kester': MomentSong('afrique/harpe-tristesse.mp3', 'Le prix de la liberté', 'Chacha 243', seconds: 72),
   'reveil': MomentSong(
@@ -793,7 +795,6 @@ const momentSongs = <String, MomentSong>{
     fadeIn: 2,
     then: 'fond',
   ),
-  // La naissance de Zaïko Langa Langa, fin 1969 : l'extrait de « Mbrouss » (3 min 38 à 4 min 48), puis la musique du vol.
   // La rencontre sur l'Outeniqua, mai 1997 : 14 secondes qui bougent, le temps de la grande fiche ;
   // puis Indépendance Cha Cha reprend, sans silence.
   'bateau': MomentSong(
@@ -808,6 +809,7 @@ const momentSongs = <String, MomentSong>{
   // Adieu Papa Wemba, avril 2016 : 46 secondes de rumba, un peu bas, écoutées jusqu'au bout ;
   // aucun autre moment ne vient pendant la musique.
   'wemba': MomentSong('afrique/rumba-souvenir.mp3', 'Le souvenir', 'Chacha 243', seconds: 46, level: 0.45, fadeIn: 2),
+  // La naissance de Zaïko Langa Langa, fin 1969 : l'extrait de « Mbrouss » (3 min 38 à 4 min 48), puis la musique du vol.
   'zaiko': MomentSong(
     'afrique/zaiko-mbrouss.mp3',
     'Mbrouss',
