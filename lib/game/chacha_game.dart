@@ -5386,7 +5386,7 @@ class ChachaGame extends FlameGame {
     'zaiko': (1970.3, 4.0),
     // « Mokolo na kokufa » mène de Tabu Ley à l'Olympia jusqu'au Zaïre : le pays change quand elle finit.
     'tabuley': (1971.81, 0.0),
-    // « Nkolo histoire » pour Papa Wemba : rien d'autre jusqu'à la fin, puis quelques secondes de calme avant le Kasaï.
+    // La musique de Papa Wemba : rien d'autre jusqu'à la fin, puis quelques secondes de calme avant le Kasaï.
     'wemba': (2016.36, 6.0),
   };
 
@@ -7852,7 +7852,33 @@ class ChachaGame extends FlameGame {
       final chapter = z.chapters.where((c) => c.after == _wavesCleared && c.after > _chaptersTold).firstOrNull;
       if (chapter != null && _wavesCleared < waves) {
         if (_onStage != null || _camTalk != null || card.value != null) return;
+        if (chapter.song != null && (_maintT >= 0 || maint.value != null)) return;
         _chaptersTold = chapter.after;
+        if (chapter.song != null && !_duel) {
+          // Une étape avec sa chanson : la grande fiche, comme un hommage, pendant que la chanson joue.
+          // Elle attend la fin d'un entretien en vol : rien ne passe devant la photo.
+          _song(chapter.song!);
+          _pause(
+            StagePause(
+              '${Lingala.boyebiKe} · ${chapter.date}',
+              chapter.title,
+              chapter.text,
+              tribute: HistoryEvent(
+                year,
+                EventKind.life,
+                chapter.date,
+                chapter.city,
+                chapter.title,
+                chapter.text,
+                photo: chapter.photo,
+                medal: '${Lingala.boyebiKe} · la négociation',
+              ),
+            ),
+          );
+          _waveDelay = 1.5;
+          _justRead = true;
+          return;
+        }
         _pause(
           StagePause(
             '${Lingala.boyebiKe} · ${chapter.date}',

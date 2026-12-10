@@ -62,6 +62,8 @@ class WarChapter {
     required this.text,
     this.photo,
     this.face,
+    this.song,
+    this.city = '',
   });
 
   final int after;
@@ -69,6 +71,13 @@ class WarChapter {
 
   /// La photo (clé de archivePhotos) et le nom écrit dessous.
   final String? photo, face;
+
+  /// Une étape avec sa chanson (clé de momentSongs) : elle se montre en grand, comme un hommage,
+  /// pendant que la chanson joue ; puis Indépendance Cha Cha reprend et la guerre continue.
+  final String? song;
+
+  /// Le lieu, écrit sous le titre de la grande fiche.
+  final String city;
 }
 
 class ZonePart {
@@ -171,6 +180,9 @@ const warZones = <WarZone>[
             'Il veut que Mobutu quitte le pouvoir sans bataille pour Kinshasa.',
         photo: 'outeniqua',
         face: 'Mandela · 1997',
+        // La négociation qui n'a pas tenu : en grand, avec sa musique, puis le Cha Cha.
+        song: 'bateau',
+        city: 'Au large de Pointe-Noire',
       ),
       WarChapter(
         after: 9,

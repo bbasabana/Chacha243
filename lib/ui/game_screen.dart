@@ -1862,7 +1862,9 @@ class _TributeViewState extends State<_TributeView> with SingleTickerProviderSta
             final frameW = math.min(frameH * (wide ? 1.35 : 0.78), box.maxWidth * 0.5);
             final shown = photos.isEmpty ? 0 : (s / _photoSeconds).floor() % photos.length;
             // Chaque photo glisse et grossit doucement pendant qu'on la regarde.
-            final drift = (s % _photoSeconds) / _photoSeconds;
+            // Une seule photo : elle glisse d'un bout à l'autre pendant toute la fiche, sans jamais sauter.
+            final single = photos.length == 1;
+            final drift = single ? s / ChachaGame.tributeSeconds : (s % _photoSeconds) / _photoSeconds;
             final photoIn = _step(0, 0.7);
             return Opacity(
               opacity: _out,
@@ -1894,8 +1896,11 @@ class _TributeViewState extends State<_TributeView> with SingleTickerProviderSta
                                   duration: const Duration(milliseconds: 800),
                                   child: Transform.scale(
                                     key: ValueKey(shown),
-                                    scale: 1.02 + 0.08 * drift,
-                                    alignment: shown.isEven ? Alignment.topLeft : Alignment.bottomRight,
+                                    scale: 1.02 + (single && wide ? 0.16 : 0.08) * drift,
+                                    // Une grande photo seule (l'Outeniqua) se parcourt de gauche à droite.
+                                    alignment: single && wide
+                                        ? Alignment.lerp(Alignment.centerLeft, Alignment.centerRight, drift)!
+                                        : (shown.isEven ? Alignment.topLeft : Alignment.bottomRight),
                                     child: Image.asset(
                                       photos[shown].asset,
                                       width: frameW,
@@ -1957,7 +1962,7 @@ class _TributeViewState extends State<_TributeView> with SingleTickerProviderSta
                               _reveal(
                                 _step(1.25, 0.6),
                                 Text(
-                                  [?e.lifespan, e.date, e.city].join(' · '),
+                                  [?e.lifespan, e.date, e.city].where((x) => x.isNotEmpty).join(' · '),
                                   style: const TextStyle(color: gold, fontSize: 13, fontWeight: FontWeight.w700),
                                 ),
                               ),

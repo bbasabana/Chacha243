@@ -1393,9 +1393,14 @@ const historyEvents = <HistoryEvent>[
     '29 octobre 2020',
     'Dubaï',
     'Mort de Sindika Dokolo',
-    'L\'homme d\'affaires et collectionneur d\'art congolais, qui se battait pour le retour des œuvres africaines, '
-        'se noie pendant une plongée à Dubaï.',
+    'Né à Kinshasa, fils de l\'homme d\'affaires Augustin Dokolo, il devient l\'un des grands collectionneurs d\'art '
+        'africain contemporain et se bat pour le retour en Afrique des œuvres emportées pendant la colonisation. '
+        'En 2017, il lance le mouvement citoyen « Les Congolais debout ». Il se noie pendant une plongée en apnée '
+        'à Dubaï, à 48 ans.',
     photo: 'dokolo',
+    photo2: 'dokolohommage',
+    tribute: true,
+    lifespan: '1972 – 2020',
   ),
   HistoryEvent(
     2021.1,
