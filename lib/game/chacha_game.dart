@@ -5380,7 +5380,15 @@ class ChachaGame extends FlameGame {
 
   /// Les chansons qu'on écoute jusqu'au bout : le calendrier n'atteint cette année qu'à la fin de la chanson
   /// (et quelques secondes de plus pour finir de lire la fiche).
-  static const _songYears = {'bomaye': (1975.0, 0.0), 'fally2026': (2026.74, 8.0), 'zaiko': (1970.3, 4.0)};
+  static const _songYears = {
+    'bomaye': (1975.0, 0.0),
+    'fally2026': (2026.74, 8.0),
+    'zaiko': (1970.3, 4.0),
+    // « Mokolo na kokufa » mène de Tabu Ley à l'Olympia jusqu'au Zaïre : le pays change quand elle finit.
+    'tabuley': (1971.81, 0.0),
+    // « Nkolo histoire » pour Papa Wemba : rien d'autre jusqu'à la fin, puis quelques secondes de calme avant le Kasaï.
+    'wemba': (2016.36, 6.0),
+  };
 
   /// Une chanson qui retient le calendrier : quand elle a commencé, l'année d'alors, l'année visée, sa durée.
   (double, double, double, double)? _songHold;
@@ -5403,6 +5411,14 @@ class ChachaGame extends FlameGame {
     // « Ali, boma ye ! » et « Chevalier du Léopard » se laissent écouter : le calendrier attend la fin de la chanson.
     if (_songYears[key] case (final until, final more) when year < until) {
       _songHold = (t, year, until, (momentSongs[key]?.seconds ?? 48) + more);
+      // Pour Papa Wemba, le ciel reste calme pendant toute la chanson : ni orage, ni mission, ni repas.
+      // (La question du kérosène peut encore venir : sans elle, un réservoir vide ferait tomber l'avion.)
+      if (key == 'wemba') {
+        final quiet = t + _songHold!.$4 + 4;
+        _calmUntil = math.max(_calmUntil, quiet);
+        _nextMission = math.max(_nextMission, quiet);
+        _nextMeal = math.max(_nextMeal, quiet);
+      }
     }
     onSong?.call(key, level: level, loop: loop);
   }
@@ -5469,6 +5485,8 @@ class ChachaGame extends FlameGame {
       final e = historyEvents[i];
       // Le chant pour Mobutu n'accompagne que sa fiche : il ne revient pas pour l'époque.
       if (e.song == 'desire' || e.song == 'congo' || e.song == 'monnaie') continue;
+      // Après le passage au Zaïre, c'est la chanson de Franco qui revient, pas l'hymne.
+      if (e.song == 'hymne') return 'zaire';
       if (e.song != null && e.kind != EventKind.memory && momentSongs.containsKey(e.song)) return e.song!;
     }
     return 'chacha';

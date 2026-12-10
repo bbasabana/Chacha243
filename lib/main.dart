@@ -146,26 +146,19 @@ Widget _fitTablet(MediaQueryData mq, Widget child) {
 }
 
 /// L'écran de départ, le temps de relire le profil et de demander au serveur ce qui a changé.
+/// Le temps de préparer le jeu : le ciel de l'accueil, sans rien d'autre, pour que l'accueil arrive sans changement d'écran.
 class _Boot extends StatelessWidget {
   const _Boot();
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: ChachaColors.night,
-      child: Center(
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(text: 'Chacha '),
-              TextSpan(
-                text: '243',
-                style: TextStyle(color: ChachaColors.yellow),
-              ),
-            ],
-          ),
-          textDirection: TextDirection.ltr,
-          style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900),
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [ChachaColors.skyLight, ChachaColors.sky, ChachaColors.skyDeep],
+          stops: [0, 0.55, 1],
         ),
       ),
     );

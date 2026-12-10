@@ -353,6 +353,7 @@ const historyEvents = <HistoryEvent>[
     photo: 'tabuley',
     brief: 'Premier artiste d\'Afrique noire sur la scène de l\'Olympia.',
     medal: 'Tabu Ley',
+    song: 'tabuley',
   ),
   HistoryEvent(
     1971.82,
@@ -1274,7 +1275,7 @@ const historyEvents = <HistoryEvent>[
     'Le 24 avril 2016, Papa Wemba, le roi de la rumba et de la Sape, s\'effondre sur scène à Abidjan, '
         'pendant le festival FEMUA. Tout le Congo pleure le « Mzee Fula Ngenge » de Viva la Musica.',
     photo: 'papawemba',
-    song: 'viva',
+    song: 'wemba',
     intro: 'Adieu au roi de la Sape',
   ),
   HistoryEvent(
@@ -1384,6 +1385,7 @@ const historyEvents = <HistoryEvent>[
     'Tout le pays',
     'Covid-19',
     "En mars 2020, le coronavirus arrive au Congo. Écoles fermées, masques, lavage des mains, frontières fermées : à Kinshasa, la commune de la Gombe est même mise en confinement. Dans le monde entier, la vie s'arrête pendant des mois.",
+    photo: 'covid2020',
   ),
   HistoryEvent(
     2020.83,
@@ -1394,6 +1396,16 @@ const historyEvents = <HistoryEvent>[
     'L\'homme d\'affaires et collectionneur d\'art congolais, qui se battait pour le retour des œuvres africaines, '
         'se noie pendant une plongée à Dubaï.',
     photo: 'dokolo',
+  ),
+  HistoryEvent(
+    2021.1,
+    EventKind.glory,
+    '6 février 2021',
+    'Addis-Abeba',
+    'Président de l\'Union africaine',
+    'Au sommet d\'Addis-Abeba, Félix Tshisekedi prend pour un an la présidence de l\'Union africaine. Depuis Mobutu, en 1967, aucun président congolais n\'avait dirigé l\'organisation des pays africains.',
+    photo: 'ua2021',
+    brief: 'Pour un an, Félix Tshisekedi dirige l\'Union africaine : une première depuis Mobutu.',
   ),
   HistoryEvent(
     2021.11,
@@ -1426,6 +1438,16 @@ const historyEvents = <HistoryEvent>[
     war: true,
   ),
   HistoryEvent(
+    2022.24,
+    EventKind.life,
+    '29 mars 2022',
+    'Arusha (Tanzanie)',
+    'La RDC entre en Afrique de l\'Est',
+    'La RDC devient le septième membre de la Communauté d\'Afrique de l\'Est, avec le Kenya, la Tanzanie, l\'Ouganda, le Rwanda, le Burundi et le Soudan du Sud. Un marché commun de près de 300 millions d\'habitants, de l\'océan Indien à l\'Atlantique.',
+    photo: 'eac2022',
+    brief: 'Septième membre de la Communauté d\'Afrique de l\'Est : de l\'océan Indien à l\'Atlantique.',
+  ),
+  HistoryEvent(
     2022.47,
     EventKind.memory,
     'juin 2022',
@@ -1433,6 +1455,16 @@ const historyEvents = <HistoryEvent>[
     'Lumumba rentre au pays',
     "En juin 2022, la Belgique rend à sa famille une dent de Patrice Lumumba, la seule trace de son corps, gardée par un policier belge après son assassinat en 1961. Son cercueil fait le tour du pays, de son village d'Onalua jusqu'à Kinshasa, où il repose désormais dans un mausolée.",
     photo: 'lumumba',
+  ),
+  HistoryEvent(
+    2022.95,
+    EventKind.obstacle,
+    '13 décembre 2022',
+    'Kinshasa',
+    'Kinshasa sous les eaux',
+    'Dans la nuit du 12 au 13 décembre 2022, des pluies diluviennes inondent Kinshasa : routes coupées, maisons emportées par les eaux et les glissements de terrain. Plus de 120 personnes meurent.',
+    photo: 'kinshasa2022',
+    brief: 'Des pluies diluviennes inondent la capitale : plus de 120 morts.',
   ),
   HistoryEvent(
     2023.08,
@@ -1446,6 +1478,16 @@ const historyEvents = <HistoryEvent>[
     photo: 'francois',
     medal: 'Pape François · 2023',
     intro: 'Le pape François arrive à Kinshasa',
+  ),
+  HistoryEvent(
+    2023.35,
+    EventKind.obstacle,
+    '4 mai 2023',
+    'Kalehe (Kivu)',
+    'Les coulées de Kalehe',
+    'Après des pluies torrentielles, les rivières débordent à Bushushu et Nyamukubi, dans le territoire de Kalehe : la boue et les rochers emportent des villages entiers. Plus de 400 personnes meurent, des milliers d\'autres disparaissent.',
+    photo: 'kalehe2023',
+    brief: 'La boue emporte des villages au bord du lac Kivu : plus de 400 morts.',
   ),
   HistoryEvent(
     2023.57,
@@ -1466,6 +1508,7 @@ const historyEvents = <HistoryEvent>[
     'Tout le pays',
     'Élections générales',
     "Le 20 décembre 2023, les Congolais votent pour leur président, leurs députés et leurs conseillers. Félix Tshisekedi est réélu avec environ 73 % des voix, devant Moïse Katumbi et Martin Fayulu.",
+    photo: 'elections2023',
   ),
   HistoryEvent(
     2024.0,
@@ -1496,6 +1539,7 @@ const historyEvents = <HistoryEvent>[
     'Côte d\'Ivoire',
     'Demi-finale de la CAN',
     "À la CAN 2024, en Côte d'Ivoire, les Léopards éliminent l'Égypte puis la Guinée et arrivent en demi-finale. Avant le match, les joueurs mettent une main sur la bouche et deux doigts sur la tempe pour dire au monde la souffrance de l'Est. Ils perdent 1-0 contre la Côte d'Ivoire.",
+    photo: 'can2024',
   ),
   HistoryEvent(
     2024.25,
@@ -1550,6 +1594,16 @@ const historyEvents = <HistoryEvent>[
     photo: 'servicenational',
   ),
   HistoryEvent(
+    2024.62,
+    EventKind.obstacle,
+    '14 août 2024',
+    'Tout le pays',
+    'Le mpox, urgence mondiale',
+    'L\'OMS déclare le mpox urgence de santé publique de portée internationale. La RDC, où circule un nouveau variant, compte la plupart des cas d\'Afrique. Les premiers vaccins arrivent à Kinshasa début septembre.',
+    photo: 'mpox2024',
+    brief: 'L\'OMS déclare l\'urgence mondiale : la RDC compte la plupart des cas d\'Afrique.',
+  ),
+  HistoryEvent(
     2024.75,
     EventKind.memory,
     '30 septembre 2024',
@@ -1570,6 +1624,7 @@ const historyEvents = <HistoryEvent>[
     'Kinshasa',
     'Air Congo renaît',
     "Le 1er décembre 2024, la nouvelle Air Congo fait ses premiers vols, avec l'aide d'Ethiopian Airlines, une grande compagnie africaine. Elle relie Kinshasa aux grandes villes du pays.",
+    photo: 'aircongo2024',
   ),
   HistoryEvent(
     2025.08,
@@ -1579,6 +1634,7 @@ const historyEvents = <HistoryEvent>[
     'Goma et Bukavu tombent',
     "Fin janvier 2025, les rebelles du M23 et de l'AFC, soutenus par le Rwanda selon les experts de l'ONU, entrent dans Goma. Mi-février, ils prennent aussi Bukavu. Des milliers de personnes meurent et des centaines de milliers fuient.",
     war: true,
+    photo: 'gomabukavu2025',
   ),
   HistoryEvent(
     2025.3,
@@ -1587,6 +1643,18 @@ const historyEvents = <HistoryEvent>[
     'Rome',
     'Mort du pape François',
     "Le 21 avril 2025, le pape François meurt à Rome, à 88 ans. Deux ans plus tôt, il était venu à Kinshasa et avait demandé au monde de laisser l'Afrique et le Congo en paix.",
+    photo: 'francois2025',
+  ),
+  HistoryEvent(
+    2025.44,
+    EventKind.glory,
+    '10 juin 2025',
+    'Kolwezi',
+    'La nouvelle aérogare de Kolwezi',
+    'Le président Félix Tshisekedi inaugure la nouvelle aérogare internationale de Kolwezi, construite avec l\'argent '
+        'de la province du Lualaba, la capitale du cobalt. Le même jour, la ville reçoit son tout premier échangeur.',
+    photo: 'kolwezi2025',
+    brief: 'Le Lualaba se paie une aérogare internationale aux normes, avec son propre argent.',
   ),
   HistoryEvent(
     2025.67,
@@ -1602,6 +1670,26 @@ const historyEvents = <HistoryEvent>[
         'Ancien ministre de la Justice : trois ans de travaux forcés pour 19 millions de dollars détournés d\'une prison.',
   ),
   HistoryEvent(
+    2025.75,
+    EventKind.life,
+    '30 septembre 2025',
+    'Kinshasa',
+    'Kabila condamné à mort',
+    'La Haute Cour militaire condamne à mort par contumace l\'ancien président Joseph Kabila, accusé de trahison et de soutien à l\'AFC/M23. Il vit hors du pays et rejette ce jugement.',
+    photo: 'kabila2025',
+    brief: 'L\'ancien président est condamné par contumace, pour trahison.',
+  ),
+  HistoryEvent(
+    2025.87,
+    EventKind.glory,
+    '15 novembre 2025',
+    'Kinshasa',
+    'La RDC à la tête des Grands Lacs',
+    'Au neuvième sommet de la Conférence internationale sur la région des Grands Lacs, au Palais du Peuple, l\'Angolais João Lourenço passe le marteau à Félix Tshisekedi. La RDC préside la CIRGL pour deux ans et demande le départ des troupes étrangères de son sol.',
+    photo: 'cirgl2025',
+    brief: 'João Lourenço passe le marteau : la RDC préside la CIRGL pour deux ans.',
+  ),
+  HistoryEvent(
     2025.92,
     EventKind.glory,
     '4 décembre 2025',
@@ -1613,12 +1701,25 @@ const historyEvents = <HistoryEvent>[
     brief: 'Tshisekedi et Kagame signent la paix entre la RDC et le Rwanda, devant Donald Trump.',
   ),
   HistoryEvent(
+    2026.07,
+    EventKind.glory,
+    '27 janvier 2026',
+    'Kananga',
+    'Le campus de l\'Université de Kananga',
+    'Née en 2000 comme centre universitaire, devenue l\'Université de Kananga (UNIKAN) en 2007, elle reçoit enfin '
+        'son grand campus à Katambayi. Construit par l\'État de 2022 à 2025, il accueille environ 3 500 étudiants '
+        'dans ses neuf facultés. Le président Tshisekedi l\'inaugure.',
+    photo: 'kananga2026',
+    brief: 'Un campus moderne pour 3 500 étudiants du Kasaï, construit par l\'État de 2022 à 2025.',
+  ),
+  HistoryEvent(
     2026.14,
     EventKind.glory,
     '20 février 2026',
     'Kinshasa',
     'Air Congo s\'envole loin',
     "Air Congo annonce ses premières lignes vers d'autres pays d'Afrique : Cotonou au Bénin, Douala au Cameroun, Johannesburg en Afrique du Sud et Kampala en Ouganda.",
+    photo: 'aircongo2026',
   ),
   HistoryEvent(
     2026.16,
@@ -1631,6 +1732,17 @@ const historyEvents = <HistoryEvent>[
         'Le vote est prévu au sommet de Phnom Penh, à la mi-novembre 2026 : rien n\'est encore joué.',
     photo: 'julianalumumba',
     brief: 'La fille de Patrice Lumumba, candidate de la RDC pour diriger la Francophonie. Vote en novembre 2026.',
+  ),
+  HistoryEvent(
+    2026.25,
+    EventKind.glory,
+    '31 mars 2026',
+    'Guadalajara',
+    'Les Léopards qualifiés !',
+    'Au bout des prolongations, les Léopards battent la Jamaïque 1-0 en finale des barrages intercontinentaux, au Mexique. La RDC retourne au Mondial pour la première fois depuis 1974, du temps du Zaïre.',
+    photo: 'qualif2026',
+    balls: true,
+    brief: '1-0 contre la Jamaïque : la RDC retourne au Mondial, 52 ans après.',
   ),
   HistoryEvent(
     2026.27,
@@ -1646,6 +1758,18 @@ const historyEvents = <HistoryEvent>[
     brief: 'La RDC lève 1,25 milliard de dollars ; les investisseurs en proposaient plus de 5 milliards.',
   ),
   HistoryEvent(
+    2026.28,
+    EventKind.glory,
+    '13 avril 2026',
+    'Kolwezi',
+    'La première passerelle du pays',
+    'À l\'aéroport de Kolwezi, les passagers montent pour la première fois dans l\'avion par une passerelle couverte, '
+        'sans marcher sur la piste : une première en RDC. Kolwezi vise maintenant la certification internationale '
+        'et des vols vers Johannesburg, Nairobi et Addis-Abeba.',
+    photo: 'passerelle2026',
+    brief: 'Une première en RDC : on monte dans l\'avion par une passerelle, à Kolwezi.',
+  ),
+  HistoryEvent(
     2026.33,
     EventKind.glory,
     '2 et 3 mai 2026',
@@ -1658,6 +1782,16 @@ const historyEvents = <HistoryEvent>[
     brief:
         'Deux soirs complets, pour ses vingt ans de carrière : une première pour un Congolais '
         'et pour un artiste d\'Afrique francophone.',
+  ),
+  HistoryEvent(
+    2026.37,
+    EventKind.obstacle,
+    '15 mai 2026',
+    'Ituri',
+    'Ebola en Ituri',
+    'En Ituri, la RDC déclare sa 17e épidémie d\'Ebola, due au virus Bundibugyo, contre lequel il n\'existe ni vaccin ni traitement. Deux jours plus tard, l\'OMS déclare une urgence internationale. Elle devient la plus grande épidémie d\'Ebola de l\'histoire du pays.',
+    photo: 'ebola2026',
+    brief: 'La 17e épidémie d\'Ebola, sans vaccin : la plus grande de l\'histoire du pays.',
   ),
   HistoryEvent(
     2026.43,
@@ -1688,6 +1822,17 @@ const historyEvents = <HistoryEvent>[
     brief: 'Premier Mondial depuis 1974 : 1-1 contre le Portugal, puis la qualification pour les seizièmes.',
   ),
   HistoryEvent(
+    2026.49,
+    EventKind.glory,
+    '30 juin 2026',
+    'Kinshasa',
+    'Le Dreamliner d\'Air Congo',
+    'Le président Tshisekedi accueille à N\'djili le premier Boeing 787 « Dreamliner » d\'Air Congo. Le lendemain, '
+        '1er juillet, il s\'envole pour Bruxelles : la compagnie nationale retrouve l\'Europe, puis Paris en août. Fin octobre, un deuxième 787 rejoint la flotte.',
+    photo: 'dreamliner2026',
+    brief: 'Un Boeing 787 pour Air Congo : Kinshasa – Bruxelles dès le 1er juillet, puis Paris.',
+  ),
+  HistoryEvent(
     2026.78,
     EventKind.life,
     '12 octobre 2026',
@@ -1710,5 +1855,16 @@ const historyEvents = <HistoryEvent>[
     photo: 'mpiana2026',
     medal: 'Accor Arena · 2026',
     brief: 'Le « Souverain » de la rumba sur la grande scène de Bercy.',
+  ),
+  HistoryEvent(
+    2026.875,
+    EventKind.life,
+    '16 novembre 2026',
+    'Phnom Penh',
+    'La Francophonie attend 2027',
+    'Au sommet de Phnom Penh, les pays de la Francophonie ne départagent pas les quatre candidats, dont la Congolaise '
+        'Juliana Lumumba. Le mandat de Louise Mushikiwabo est prolongé d\'un an : le vote aura lieu en 2027.',
+    photo: 'phnompenh2026',
+    brief: 'Pas de vote à Phnom Penh : Juliana Lumumba reste candidate pour 2027.',
   ),
 ];

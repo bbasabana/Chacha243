@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../game/telemetry.dart';
 import '../theme/chacha_colors.dart';
 import 'glass.dart';
+import 'share_card.dart';
 import 'soft_dialog.dart';
 
 /// À propos de Chacha243, et comment soutenir le projet.
@@ -18,9 +19,13 @@ class AboutScreen extends StatefulWidget {
   @override
   State<AboutScreen> createState() => _AboutScreenState();
 
-  /// La fiche du jeu sur Google Play ; la fiche App Store s'ajoutera à la sortie sur iPhone.
+  /// La fiche du jeu sur Google Play ; la fiche App Store s'ajoutera à la sortie sur iPhone :
+  /// il suffira de mettre son lien dans [appStoreUrl] (le partage et la note l'utiliseront sur iPhone).
   static const playUrl = 'https://play.google.com/store/apps/details?id=cd.chacha243.chacha243';
   static const appStoreUrl = '';
+
+  /// Le magasin du téléphone : l'App Store sur iPhone, Google Play ailleurs.
+  static String get storeName => defaultTargetPlatform == TargetPlatform.iOS ? 'App Store' : 'Google Play';
 
   /// Le lien de don Stripe : le tableau de bord montre qui a donné, grâce à l'identifiant du pilote.
   static const donateUrl = 'https://donate.stripe.com/dRmeVebRTcK35ct0dlcbC00';
@@ -184,6 +189,19 @@ class _AboutScreenState extends State<AboutScreen> with WidgetsBindingObserver {
                           spacing: 10,
                           runSpacing: 10,
                           children: [
+                            if (!kIsWeb)
+                              GlassButton(
+                                onTap: () => showShare(context, const ShareInfo.invite()),
+                                tint: const Color(0xFF22B45A),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.share_rounded, color: Colors.white, size: 18),
+                                    SizedBox(width: 8),
+                                    Text('Inviter un ami', style: TextStyle(fontSize: 15)),
+                                  ],
+                                ),
+                              ),
                             GlassButton(
                               // Étoiles et message, gardés dans le tableau de bord.
                               onTap: () => showDialog<void>(context: context, builder: (_) => const _RatingDialog()),
@@ -442,7 +460,7 @@ class _RatingDialogState extends State<_RatingDialog> {
         actions: [
           if (_stars >= 4 && AboutScreen.storeUrl.isNotEmpty)
             SoftButton(
-              'Google Play',
+              AboutScreen.storeName,
               quiet: true,
               onTap: () => launchUrl(Uri.parse(AboutScreen.storeUrl), mode: LaunchMode.externalApplication),
             ),

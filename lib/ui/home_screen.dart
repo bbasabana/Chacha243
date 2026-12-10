@@ -23,6 +23,7 @@ import 'hangar_screen.dart';
 import '../game/screen_widget.dart';
 import 'journey_screen.dart';
 import 'ranking_screen.dart';
+import 'share_card.dart';
 import 'soft_dialog.dart';
 import 'timeline_screen.dart';
 import 'top_pilots.dart';
@@ -39,8 +40,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   late final _clock = AnimationController(vsync: this, duration: const Duration(seconds: 30))..repeat();
   Checkpoint? _saved;
 
-  /// Les cinq meilleurs pilotes qui défilent à l'ouverture ; null quand ils sont passés.
+  /// Les dix meilleurs pilotes qui défilent à l'ouverture ; null quand ils sont passés.
   List<TopPilot>? _top;
+
+  /// La place du pilote, qui reste affichée après les dix meilleurs.
+  Standing? _me;
 
   @override
   void initState() {
@@ -60,8 +64,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       if (mounted && !kIsWeb && await Telemetry.newGift() && mounted) await showGiftThanks(context);
       // Puis les meilleurs pilotes défilent, pour donner envie de les battre.
       if (!mounted || kIsWeb) return;
-      final top = await Telemetry.top();
-      if (mounted && top.isNotEmpty) setState(() => _top = top);
+      final best = Telemetry.top();
+      final me = await Telemetry.standing();
+      final top = await best;
+      if (mounted && top.isNotEmpty) {
+        setState(() {
+          _top = top;
+          _me = me;
+        });
+      }
     });
   }
 
@@ -250,13 +261,32 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
         ),
         if (_top case final top?)
-          Positioned(top: 14, left: 22, child: TopPilotsTicker(top, onDone: () => setState(() => _top = null))),
+          Positioned(
+            top: 14,
+            left: 22,
+            child: TopPilotsTicker(
+              top,
+              me: _me,
+              onOpen: () => Navigator.of(context).push(_fade(const RankingScreen())),
+              onDone: () => setState(() => _top = null),
+            ),
+          ),
         Positioned(
           top: 14,
           right: 22,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Inviter un ami : une image du jeu, le numéro de duel du pilote et le lien du jeu.
+              if (!kIsWeb) ...[
+                _Pill(
+                  icon: Icons.share_rounded,
+                  iconColor: const Color(0xFF7CF0A6),
+                  tooltip: 'Inviter un ami',
+                  onTap: () => showShare(context, const ShareInfo.invite()),
+                ),
+                const SizedBox(width: 8),
+              ],
               _Pill(
                 icon: Icons.menu_book_rounded,
                 tooltip: 'Les dates',
@@ -371,51 +401,57 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 const SizedBox(height: 12),
                 // Une seule rangée : les boutons de vol et le Menu. Touché, le Menu fait place au hangar,
                 // au classement et au duel, à la même hauteur ; la croix ramène les boutons de vol.
-                _Deck(
-                  buttons: [
-                    // Une reprise en dette n'est pas possible : il faut recommencer et récolter.
-                    if (_saved case final cp? when cp.money >= 0)
+                // Sur un écran plus étroit (ou une police de téléphone plus large), la rangée se réduit d'un bloc :
+                // le bouton Menu reste toujours à côté des autres, jamais caché sous la fiche de l'avion.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _Deck(
+                    buttons: [
+                      // Une reprise en dette n'est pas possible : il faut recommencer et récolter.
+                      if (_saved case final cp? when cp.money >= 0)
+                        _Pill(
+                          icon: Icons.play_arrow_rounded,
+                          label: 'Continuer',
+                          sub: 'Reprendre en ${cp.year.floor()}',
+                          primary: true,
+                          onTap: () => _play(from: cp),
+                        ),
                       _Pill(
-                        icon: Icons.play_arrow_rounded,
-                        label: 'Continuer',
-                        sub: 'Reprendre en ${cp.year.floor()}',
-                        primary: true,
-                        onTap: () => _play(from: cp),
+                        icon: Icons.flight_takeoff_rounded,
+                        label: _saved == null ? 'Décoller' : 'Recommencer',
+                        sub: '30 juin 1960',
+                        primary: _saved == null,
+                        onTap: _play,
                       ),
-                    _Pill(
-                      icon: Icons.flight_takeoff_rounded,
-                      label: _saved == null ? 'Décoller' : 'Recommencer',
-                      sub: '30 juin 1960',
-                      primary: _saved == null,
-                      onTap: _play,
-                    ),
-                  ],
-                  items: [
-                    _Pill(
-                      icon: Icons.route_rounded,
-                      label: 'Parcours',
-                      tall: true,
-                      iconColor: const Color(0xFF7CF0A6),
-                      onTap: _journey,
-                    ),
-                    _Pill(icon: Icons.warehouse_rounded, label: 'Hangar', tall: true, onTap: _hangar),
-                    if (!kIsWeb)
+                    ],
+                    items: [
                       _Pill(
-                        icon: Icons.workspace_premium_rounded,
-                        label: 'Classement',
+                        icon: Icons.route_rounded,
+                        label: 'Parcours',
                         tall: true,
-                        iconColor: ChachaColors.yellow,
-                        onTap: () => Navigator.of(context).push(_fade(const RankingScreen())),
+                        iconColor: const Color(0xFF7CF0A6),
+                        onTap: _journey,
                       ),
-                    if (!kIsWeb)
-                      _Pill(
-                        icon: Icons.sports_score_rounded,
-                        label: 'Duel',
-                        tall: true,
-                        accent: true,
-                        onTap: () => Navigator.of(context).push(_fade(const DuelScreen())),
-                      ),
-                  ],
+                      _Pill(icon: Icons.warehouse_rounded, label: 'Hangar', tall: true, onTap: _hangar),
+                      if (!kIsWeb)
+                        _Pill(
+                          icon: Icons.workspace_premium_rounded,
+                          label: 'Classement',
+                          tall: true,
+                          iconColor: ChachaColors.yellow,
+                          onTap: () => Navigator.of(context).push(_fade(const RankingScreen())),
+                        ),
+                      if (!kIsWeb)
+                        _Pill(
+                          icon: Icons.sports_score_rounded,
+                          label: 'Duel',
+                          tall: true,
+                          accent: true,
+                          onTap: () => Navigator.of(context).push(_fade(const DuelScreen())),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),

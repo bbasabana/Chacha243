@@ -30,6 +30,7 @@ import 'finale.dart';
 import 'flight_log.dart';
 import 'garage.dart';
 import 'glass.dart';
+import 'share_card.dart';
 import 'medal_icon.dart';
 import 'timeline_screen.dart';
 import 'window_view.dart';
@@ -1663,6 +1664,10 @@ class _TypedState extends State<_Typed> with SingleTickerProviderStateMixin {
     );
   }
 }
+
+/// Une fiche d'histoire seule, pour la voir dans les tests de rendu.
+@visibleForTesting
+Widget storyCardPreview(StoryCard card) => _StoryCardView(card: card);
 
 class _StoryCardView extends StatelessWidget {
   const _StoryCardView({required this.card});
@@ -3719,29 +3724,65 @@ class _EndPanelState extends State<_EndPanel> {
                   ),
                   const SizedBox(height: 8),
                   // Le carnet de vol : ce vol et tous les autres, l'argent gagné, jusqu'où chacun est allé.
-                  Center(
-                    child: _Pop(
-                      delay: 750,
-                      child: GlassButton(
-                        onTap: () => Navigator.of(
-                          context,
-                        ).push(MaterialPageRoute<void>(builder: (_) => const FlightLogScreen(justNow: true))),
-                        tint: const Color(0xFF2367E8),
-                        radius: 999,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.menu_book_rounded, color: Colors.white, size: 17),
-                            const SizedBox(width: 7),
-                            Text(
-                              'Mon carnet de vol · ${flights.value.length} vol${flights.value.length > 1 ? 's' : ''}',
-                              style: const TextStyle(fontSize: 13.5),
-                            ),
-                          ],
+                  // À côté, le partage : une image du vol et le lien du jeu, pour les amis et les réseaux.
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _Pop(
+                        delay: 750,
+                        child: GlassButton(
+                          onTap: () => Navigator.of(
+                            context,
+                          ).push(MaterialPageRoute<void>(builder: (_) => const FlightLogScreen(justNow: true))),
+                          tint: const Color(0xFF2367E8),
+                          radius: 999,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.menu_book_rounded, color: Colors.white, size: 17),
+                              const SizedBox(width: 7),
+                              Text(
+                                'Mon carnet de vol · ${flights.value.length} vol${flights.value.length > 1 ? 's' : ''}',
+                                style: const TextStyle(fontSize: 13.5),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                      if (!kIsWeb)
+                        _Pop(
+                          delay: 880,
+                          child: GlassButton(
+                            onTap: () => showShare(
+                              context,
+                              ShareInfo.flight(
+                                win: win,
+                                year: hud.year.floor(),
+                                score: hud.score,
+                                seconds: game.flightSeconds,
+                                medals: hud.medals,
+                              ),
+                            ),
+                            tint: win ? const Color(0xFFF5A800) : const Color(0xFF22B45A),
+                            radius: 999,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.share_rounded, color: Colors.white, size: 17),
+                                const SizedBox(width: 7),
+                                Text(
+                                  win ? 'Partager ma victoire' : 'Partager mon vol',
+                                  style: const TextStyle(fontSize: 13.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   if (!win && game.repairBill.isNotEmpty) ...[
                     const SizedBox(height: 12),

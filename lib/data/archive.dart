@@ -115,6 +115,117 @@ const archivePhotos = <String, ArchivePhoto>{
     wide: true,
   ),
   'mpiana2026': ArchivePhoto('jb-mpiana-accor-2026.jpg', 'JB Mpiana, le « Souverain »', credit: 'Archives'),
+  'kolwezi2025': ArchivePhoto(
+    'aeroport-kolwezi-2025.jpg',
+    'La nouvelle aérogare de l\'aéroport international de Kolwezi',
+    credit: 'Gouvernorat du Lualaba',
+    wide: true,
+  ),
+  'passerelle2026': ArchivePhoto(
+    'passerelle-kolwezi-2026.jpg',
+    'La première passerelle d\'embarquement du pays, à Kolwezi',
+    credit: 'Gouvernorat du Lualaba',
+    wide: true,
+  ),
+  'kananga2026': ArchivePhoto(
+    'universite-kananga-2026.jpg',
+    'L\'entrée du nouveau campus de l\'Université de Kananga',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'dreamliner2026': ArchivePhoto(
+    'air-congo-dreamliner-2026.jpg',
+    'Le Boeing 787 d\'Air Congo à N\'djili',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'phnompenh2026': ArchivePhoto(
+    'francophonie-phnom-penh-2026.jpg',
+    'Le sommet de la Francophonie à Phnom Penh, novembre 2026',
+    credit: 'OIF',
+    wide: true,
+  ),
+  'francois2025': ArchivePhoto('pape-francois-2025.jpg', 'Le pape François (1936 – 2025)', credit: 'Archives'),
+  'ua2021': ArchivePhoto(
+    'tshisekedi-union-africaine-2021.jpg',
+    'Félix Tshisekedi, président de l\'Union africaine, à Addis-Abeba',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'eac2022': ArchivePhoto(
+    'communaute-afrique-est-2022.jpg',
+    'La Communauté d\'Afrique de l\'Est, avec la RDC',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'kinshasa2022': ArchivePhoto(
+    'inondations-kinshasa-2022.jpg',
+    'Une rue de Kinshasa sous les eaux',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'kalehe2023': ArchivePhoto(
+    'inondations-kalehe-2023.jpg',
+    'Le village de Nyamukubi, à Kalehe, après les coulées de boue',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'mpox2024': ArchivePhoto(
+    'mpox-2024.jpg',
+    'Un malade du mpox soigné en RDC',
+    credit: 'Ministère de la Santé',
+    wide: true,
+  ),
+  'kabila2025': ArchivePhoto('kabila-condamne-2025.jpg', 'Joseph Kabila', credit: 'Archives'),
+  'cirgl2025': ArchivePhoto(
+    'cirgl-kinshasa-2025.jpg',
+    'João Lourenço passe le marteau de la CIRGL à Félix Tshisekedi',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'qualif2026': ArchivePhoto(
+    'leopards-qualifies-2026.jpg',
+    'La joie des Léopards, qualifiés pour le Mondial',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'ebola2026': ArchivePhoto(
+    'ebola-ituri-2026.jpg',
+    'La prise de température contre Ebola',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'covid2020': ArchivePhoto(
+    'covid-lavage-mains-2020.jpg',
+    'Se laver les mains contre le Covid-19',
+    credit: 'UNICEF',
+    wide: true,
+  ),
+  'elections2023': ArchivePhoto(
+    'elections-2023.jpg',
+    'Un bulletin dans l\'urne, devant le drapeau',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'can2024': ArchivePhoto(
+    'can-demi-finale-2024.jpg',
+    'La demi-finale de la CAN : Côte d\'Ivoire – RDC',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'aircongo2026': ArchivePhoto(
+    'air-congo-equipage-2026.jpg',
+    'L\'équipage d\'Air Congo devant son avion',
+    credit: 'Air Congo',
+    wide: true,
+  ),
+  'gomabukavu2025': ArchivePhoto(
+    'goma-bukavu-2025.jpg',
+    'Corneille Nangaa et l\'AFC/M23 dans l\'Est',
+    credit: 'Archives',
+    wide: true,
+  ),
+  'aircongo2024': ArchivePhoto('air-congo-737-2024.jpg', 'Un Boeing 737 d\'Air Congo', credit: 'Air Congo', wide: true),
   'tshombe': ArchivePhoto('moise-tshombe.jpg', 'Moïse Tshombe'),
   'mobutu': ArchivePhoto('mobutu-au-pouvoir.jpg', 'Mobutu Sese Seko'),
   'afdl': ArchivePhoto('kabila-afdl-troupes.jpg', 'Laurent-Désiré Kabila passe ses troupes en revue'),
@@ -502,7 +613,7 @@ const momentSongs = <String, MomentSong>{
     level: 0.4,
     fadeIn: 3,
   ),
-  // L'hymne du Zaïre : un court extrait, et la chanson du MPR prend la suite sans silence.
+  // L'hymne du Zaïre : un court extrait, puis « République du Zaïre » de Franco prend la suite sans silence.
   'hymne': MomentSong(
     'zaire-hymne.mp3',
     'La Zaïroise',
@@ -510,7 +621,26 @@ const momentSongs = <String, MomentSong>{
     seconds: 46,
     level: 0.6,
     fadeIn: 1,
-    then: 'mpr',
+    then: 'zaire',
+  ),
+  // Le pays devient le Zaïre : la chanson de Franco et du TPOK Jazz, après l'hymne. Elle revient pour l'époque.
+  'zaire': MomentSong(
+    'afrique/franco-republique-zaire.mp3',
+    'République du Zaïre',
+    'Franco et le TPOK Jazz',
+    seconds: 84,
+    level: 0.55,
+    fadeIn: 0.8,
+  ),
+  // Tabu Ley à l'Olympia, fin 1970 : « Mokolo na kokufa » (à partir de 30 secondes) joue jusqu'au passage au Zaïre ;
+  // le calendrier attend la fin de la chanson, puis l'hymne prend le relais.
+  'tabuley': MomentSong(
+    'afrique/faya-tess-mokolo.mp3',
+    'Mokolo na kokufa',
+    'Faya Tess · Afrisa de Tabu Ley',
+    seconds: 70,
+    level: 0.55,
+    fadeIn: 1.5,
   ),
   // Le Zaïre redevient le Congo, Mzee prend le pouvoir : l'hymne chante pendant la fin de la guerre et le serment.
   'congo': MomentSong(
@@ -559,14 +689,6 @@ const momentSongs = <String, MomentSong>{
     'Chacha 243',
     seconds: 80,
     level: 0.55,
-    fadeIn: 2,
-  ),
-  'mpr': MomentSong(
-    'afrique/harpe-foret.mp3',
-    'Au cœur de la jungle',
-    'Chacha 243',
-    seconds: 75,
-    level: 0.5,
     fadeIn: 2,
   ),
   // Le passage des années 1970 aux années 1980 : un court instant de calme, puis Indépendance Cha Cha.
@@ -671,6 +793,16 @@ const momentSongs = <String, MomentSong>{
     then: 'fond',
   ),
   // La naissance de Zaïko Langa Langa, fin 1969 : l'extrait de « Mbrouss » (3 min 38 à 4 min 48), puis la musique du vol.
+  // Adieu Papa Wemba, avril 2016 : « Nkolo histoire » (de 2 min 30 à 3 min 16), un peu bas, écoutée jusqu'au bout ;
+  // aucun autre moment ne vient pendant la chanson.
+  'wemba': MomentSong(
+    'afrique/papa-wemba-nkolo-histoire.mp3',
+    'Nkolo histoire',
+    'Papa Wemba',
+    seconds: 46,
+    level: 0.45,
+    fadeIn: 2,
+  ),
   'zaiko': MomentSong(
     'afrique/zaiko-mbrouss.mp3',
     'Mbrouss',

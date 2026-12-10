@@ -534,6 +534,35 @@ void main() {
     expect(songs, everyElement('fond'));
   });
 
+  test('Tabu Ley à l\'Olympia : « Mokolo na kokufa » joue jusqu\'au Zaïre, puis l\'hymne, et Franco pour l\'époque', () async {
+    final g = await start(year: 1970.85, autopilot: true);
+    final songs = <(String, double, double)>[];
+    var until = 0.0, clock = 0.0;
+    g
+      ..onSong = ((key, {level, loop = false}) {
+        songs.add((key, clock, g.year));
+        until = clock + (momentSongs[key]?.seconds ?? 40);
+      })
+      ..songBusy = (() => clock < until);
+    for (var i = 0; i < 60 * 400 && g.year < 1972.5; i++) {
+      clock += 1 / 60;
+      g.lives = 5;
+      g.condition = 100;
+      g.update(1 / 60);
+      if (g.cabin.value?.mode == CabinMode.beltsAsk) g.fastenBelts();
+    }
+    final keys = [for (final s in songs) s.$1];
+    final tabu = keys.indexOf('tabuley'), hymne = keys.indexOf('hymne');
+    expect(tabu, greaterThanOrEqualTo(0), reason: '$songs');
+    expect(hymne, greaterThan(tabu), reason: '$songs');
+    expect(keys.sublist(tabu + 1, hymne), isEmpty, reason: 'rien entre Tabu Ley et l\'hymne : $songs');
+    // Le calendrier attend la fin de la chanson : le Zaïre arrive au bout des 70 secondes, pas avant.
+    final waited = songs[hymne].$2 - songs[tabu].$2;
+    expect(waited, inInclusiveRange(66, 80), reason: '$songs');
+    // Après l'hymne, quand la musique de l'époque revient, c'est Franco, pas l'hymne une deuxième fois.
+    expect(keys.skip(hymne + 1), isNot(contains('hymne')), reason: '$songs');
+  });
+
   test('Mario pour Franco en 1989, le chant pour Mobutu le temps de son émotion, puis une autre chanson', () async {
     final g = await start(year: 1989.6, autopilot: true);
     final songs = <String>[];

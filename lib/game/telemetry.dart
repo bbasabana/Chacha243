@@ -283,7 +283,7 @@ class Telemetry {
     }
   }
 
-  /// The five best pilots, shown one by one when the game opens to make the others want to beat them.
+  /// The ten best pilots, shown one by one when the game opens to make the others want to beat them.
   /// Empty offline.
   static Future<List<TopPilot>> top() async {
     try {

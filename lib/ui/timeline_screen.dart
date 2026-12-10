@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/history_events.dart';
 import '../theme/chacha_colors.dart';
 import 'glass.dart';
+import 'sky_page.dart';
 
 /// Les dates à retenir, de 1960 à 2027 : une frise à relire après le vol, pour les élèves.
 ///
@@ -28,70 +29,30 @@ class TimelineScreen extends StatelessWidget {
     for (final e in events) {
       decades.putIfAbsent(e.year ~/ 10 * 10, () => []).add(e);
     }
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [ChachaColors.skyDeep, ChachaColors.night],
-          ),
-        ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    GlassButton(
-                      onTap: () => Navigator.of(context).pop(),
-                      padding: const EdgeInsets.all(10),
-                      radius: 16,
-                      child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 20),
-                    ),
-                    const SizedBox(width: 14),
-                    const Expanded(
-                      child: Text(
-                        'Les dates à retenir · 1960 – 2027',
-                        style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
-                      ),
-                    ),
-                    if (caught.isNotEmpty)
-                      Text(
-                        '${caught.length} médaillons attrapés',
-                        style: const TextStyle(color: ChachaColors.yellow, fontWeight: FontWeight.w800),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 24),
-                    children: [
-                      for (final MapEntry(key: decade, value: list) in decades.entries) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 14, 0, 8),
-                          child: Text(
-                            'Années $decade',
-                            style: const TextStyle(
-                              color: ChachaColors.yellow,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.4,
-                            ),
-                          ),
-                        ),
-                        for (final e in list) _Row(event: e, caught: caught.contains(e.title)),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
+    return SkyPage(
+      title: 'Les dates à retenir',
+      tag: '1960 – 2027',
+      trailing: caught.isEmpty
+          ? null
+          : Glass(
+              radius: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Text(
+                '${caught.length} médaillons attrapés',
+                style: const TextStyle(color: ChachaColors.yellow, fontWeight: FontWeight.w800),
+              ),
             ),
-          ),
-        ),
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          for (final MapEntry(key: decade, value: list) in decades.entries) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 12, 0, 8),
+              child: Align(alignment: Alignment.centerLeft, child: SkyLabel('Années $decade')),
+            ),
+            for (final e in list) _Row(event: e, caught: caught.contains(e.title)),
+          ],
+        ],
       ),
     );
   }
@@ -114,7 +75,9 @@ class _Row extends StatelessWidget {
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
+      // Un verre bleu nuit assez sombre : le texte se lit aussi devant la bande rouge du drapeau.
       child: Glass(
+        tint: const Color(0xB30A2A66),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
