@@ -1876,7 +1876,8 @@ class ChachaGame extends FlameGame {
     if (e.tribute && !_duel) {
       _cue(
         () {
-          if (e.song != null && e.kind != EventKind.memory && _storySongOk) _song(e.song!);
+          // La chanson d'un hommage part avec la grande photo, même en guerre : le vol est arrêté pour elle.
+          if (e.song != null && (e.kind == EventKind.memory || _storySongOk)) _song(e.song!);
           _told.add(e.title);
           if (_seen.add(e.title) && !_offRecord) Checkpoint.saveSeen(_seen);
           _pause(StagePause('HOMMAGE', e.title, e.text, tribute: e));
@@ -3524,7 +3525,8 @@ class ChachaGame extends FlameGame {
           if (_shortage == null) {
             _pickups.add(_Pickup(_PickupKind.fuel, _w + 160 * _unit, _h * (0.3 + _rng.nextDouble() * 0.4)));
           }
-          if (e.song != null) _song(e.song!);
+          // Un hommage garde sa chanson pour le moment où sa grande photo s'ouvre.
+          if (e.song != null && !(e.tribute && !_duel)) _song(e.song!);
       }
     }
   }
@@ -5390,6 +5392,8 @@ class ChachaGame extends FlameGame {
     'wemba': (2016.36, 6.0),
     // La musique de Wenge Musica : rien d'autre jusqu'à la fin, puis quelques secondes de calme avant l'UDPS (février 1982).
     'wenge': (1981.95, 4.0),
+    // Le gospel d'Alain Moloto : rien d'autre jusqu'à la fin, puis quelques secondes de calme avant la fin du M23.
+    'chantre': (2013.7, 4.0),
   };
 
   /// Une chanson qui retient le calendrier : quand elle a commencé, l'année d'alors, l'année visée, sa durée.
@@ -5413,9 +5417,9 @@ class ChachaGame extends FlameGame {
     // « Ali, boma ye ! » et « Chevalier du Léopard » se laissent écouter : le calendrier attend la fin de la chanson.
     if (_songYears[key] case (final until, final more) when year < until) {
       _songHold = (t, year, until, (momentSongs[key]?.seconds ?? 48) + more);
-      // Pour Papa Wemba et Wenge Musica, le ciel reste calme pendant toute la chanson : ni orage, ni mission, ni repas.
+      // Pour Papa Wemba, Wenge Musica et Alain Moloto, le ciel reste calme pendant toute la chanson : ni orage, ni mission, ni repas.
       // (La question du kérosène peut encore venir : sans elle, un réservoir vide ferait tomber l'avion.)
-      if (key == 'wemba' || key == 'wenge') {
+      if (key == 'wemba' || key == 'wenge' || key == 'chantre') {
         final quiet = t + _songHold!.$4 + 4;
         _calmUntil = math.max(_calmUntil, quiet);
         _nextMission = math.max(_nextMission, quiet);

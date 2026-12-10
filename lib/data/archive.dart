@@ -310,6 +310,11 @@ const archivePhotos = <String, ArchivePhoto>{
   'cach': ArchivePhoto('cach-kamerhe-tshisekedi-2018.jpg', 'Vital Kamerhe et Félix Tshisekedi, le « Cach »'),
   'dokolo': ArchivePhoto('sindika-dokolo.jpg', 'Sindika Dokolo', wide: true),
   'dokolohommage': ArchivePhoto('sindika-dokolo-hommage.jpg', 'L\'hommage à Sindika Dokolo, 2020', wide: true),
+  'molotoguitare': ArchivePhoto('alain-moloto-guitare.jpg', 'Alain Moloto et sa guitare', wide: true),
+  'misamu': ArchivePhoto('marie-misamu.jpg', 'Marie Misamu'),
+  'pepekalle': ArchivePhoto('pepe-kalle.jpg', 'Pépé Kallé'),
+  'monsengwo': ArchivePhoto('laurent-monsengwo.jpg', 'Le cardinal Laurent Monsengwo', wide: true),
+  'okende': ArchivePhoto('cherubin-okende.jpg', 'Chérubin Okende', wide: true),
   'elections2018': ArchivePhoto('elections-2018.jpg', 'Les élections du 30 décembre 2018'),
   'serment2019': ArchivePhoto('serment-felix-tshisekedi-2019.jpg', 'Félix Tshisekedi prête serment, 24 janvier 2019'),
   'passation': ArchivePhoto(
@@ -808,6 +813,17 @@ const momentSongs = <String, MomentSong>{
   ),
   // Adieu Papa Wemba, avril 2016 : 46 secondes de rumba, un peu bas, écoutées jusqu'au bout ;
   // aucun autre moment ne vient pendant la musique.
+  // Adieu Alain Moloto, août 2013 : 20 secondes de gospel avec la grande fiche, écoutées jusqu'au bout ;
+  // aucun autre moment ne vient pendant la musique, puis la musique du vol reprend en fondu.
+  'chantre': MomentSong(
+    'afrique/gospel-chantre.mp3',
+    'Le chantre',
+    'Chacha 243',
+    seconds: 20,
+    level: 0.6,
+    fadeIn: 0.8,
+    then: 'fond',
+  ),
   'wemba': MomentSong('afrique/rumba-souvenir.mp3', 'Le souvenir', 'Chacha 243', seconds: 46, level: 0.45, fadeIn: 2),
   // La naissance de Zaïko Langa Langa, fin 1969 : l'extrait de « Mbrouss » (3 min 38 à 4 min 48), puis la musique du vol.
   'zaiko': MomentSong(

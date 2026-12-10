@@ -878,6 +878,18 @@ const historyEvents = <HistoryEvent>[
     intro: 'Jean-Pierre Bemba entre dans la guerre',
   ),
   HistoryEvent(
+    1998.91,
+    EventKind.memory,
+    '28 novembre 1998',
+    'Kinshasa',
+    'Adieu Pépé Kallé',
+    'Jean-Baptiste Kabasele Yampanya, la grande voix de l\'Empire Bakuba, s\'éteint à Kinshasa d\'une crise '
+        'cardiaque, à 47 ans. Il avait pris le nom de Kallé en hommage à Grand Kallé, le père de la rumba moderne.',
+    photo: 'pepekalle',
+    tribute: true,
+    lifespan: '1951 – 1998',
+  ),
+  HistoryEvent(
     1999.52,
     EventKind.life,
     '10 juillet 1999',
@@ -1218,6 +1230,8 @@ const historyEvents = <HistoryEvent>[
     'Le chantre de « Naza ya Yesu », fondateur du groupe GAEL (Groupe Adorons l\'Éternel), s\'éteint à Kinshasa '
         'à 52 ans. Né à Kisangani, il avait porté le gospel congolais jusqu\'aux Kora Awards.',
     photo: 'moloto',
+    photo2: 'molotoguitare',
+    song: 'chantre',
     tribute: true,
     lifespan: '1961 – 2013',
   ),
@@ -1253,6 +1267,18 @@ const historyEvents = <HistoryEvent>[
     'Kinshasa',
     'Congo Airways décolle',
     "Le 20 octobre 2015, la nouvelle compagnie nationale, Congo Airways, fait son premier vol avec deux Airbus A320. Elle relie Kinshasa aux grandes villes du pays.",
+  ),
+  HistoryEvent(
+    2016.04,
+    EventKind.memory,
+    '16 janvier 2016',
+    'Kinshasa',
+    'Adieu Marie Misamu',
+    'La grande voix du gospel congolais, celle de « Mystère du voile », s\'éteint à Kinshasa d\'une crise '
+        'cardiaque, à 41 ans. Des milliers de Kinois viennent lui dire adieu.',
+    photo: 'misamu',
+    tribute: true,
+    lifespan: '1974 – 2016',
   ),
   HistoryEvent(
     2016.1,
@@ -1433,6 +1459,18 @@ const historyEvents = <HistoryEvent>[
     photo: 'nyiragongo',
   ),
   HistoryEvent(
+    2021.53,
+    EventKind.memory,
+    '11 juillet 2021',
+    'Versailles (France)',
+    'Mort du cardinal Monsengwo',
+    'Archevêque de Kinshasa et cardinal, il avait présidé la Conférence nationale souveraine en 1991 – 1992 '
+        'et défendu la démocratie face à tous les pouvoirs. Il s\'éteint en France, où il était soigné, à 81 ans.',
+    photo: 'monsengwo',
+    tribute: true,
+    lifespan: '1939 – 2021',
+  ),
+  HistoryEvent(
     2021.9,
     EventKind.obstacle,
     'fin 2021',
@@ -1493,6 +1531,18 @@ const historyEvents = <HistoryEvent>[
     'Après des pluies torrentielles, les rivières débordent à Bushushu et Nyamukubi, dans le territoire de Kalehe : la boue et les rochers emportent des villages entiers. Plus de 400 personnes meurent, des milliers d\'autres disparaissent.',
     photo: 'kalehe2023',
     brief: 'La boue emporte des villages au bord du lac Kivu : plus de 400 morts.',
+  ),
+  HistoryEvent(
+    2023.53,
+    EventKind.memory,
+    '13 juillet 2023',
+    'Kinshasa',
+    'Chérubin Okende',
+    'Ancien ministre des Transports et porte-parole d\'Ensemble pour la République, le parti de Moïse Katumbi, '
+        'il avait disparu la veille près de la Cour constitutionnelle. Il est retrouvé mort dans sa voiture, à 61 ans. '
+        'L\'enquête officielle conclut à un suicide ; sa famille et son parti parlent d\'assassinat.',
+    photo: 'okende',
+    tribute: true,
   ),
   HistoryEvent(
     2023.57,
