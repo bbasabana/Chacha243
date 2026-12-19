@@ -1944,9 +1944,10 @@ class _TributeViewState extends State<_TributeView> with SingleTickerProviderSta
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      e.kind == EventKind.memory
-                                          ? 'HOMMAGE'
-                                          : (e.medal ?? 'Moment de gloire').toUpperCase(),
+                                      e.tag ??
+                                          (e.kind == EventKind.memory
+                                              ? 'HOMMAGE'
+                                              : (e.medal ?? 'Moment de gloire').toUpperCase()),
                                       style: const TextStyle(
                                         color: gold,
                                         fontSize: 11,
@@ -4462,53 +4463,72 @@ class _QuizView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Glass(
-      tint: const Color(0x66001A40),
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.local_gas_station_rounded, color: ChachaColors.yellow, size: 18),
-                SizedBox(width: 6),
-                Text(
-                  'PLUS DE KÉROSÈNE · RÉPONDS POUR LE PLEIN',
-                  style: TextStyle(
-                    color: ChachaColors.yellow,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              quiz.question,
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < quiz.options.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: GlassButton(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      game.answerQuiz(i);
-                    },
-                    child: Text(quiz.options[i], style: const TextStyle(fontSize: 15)),
-                  ),
+    final photo = archivePhotos[quiz.photo];
+    final body = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                quiz.photo != null ? Icons.school_rounded : Icons.local_gas_station_rounded,
+                color: ChachaColors.yellow,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                quiz.header ?? 'PLUS DE KÉROSÈNE · RÉPONDS POUR LE PLEIN',
+                style: TextStyle(
+                  color: ChachaColors.yellow,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
                 ),
               ),
-          ],
-        ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            quiz.question,
+            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < quiz.options.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: GlassButton(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    game.answerQuiz(i);
+                  },
+                  child: Text(quiz.options[i], style: const TextStyle(fontSize: 15)),
+                ),
+              ),
+            ),
+        ],
       ),
+    );
+    return Glass(
+      tint: const Color(0x66001A40),
+      padding: const EdgeInsets.fromLTRB(18, 14, 20, 14),
+      child: photo == null
+          ? body
+          // La photo à regarder, à gauche de la question : tout tient sur un écran couché.
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.asset(photo.asset, width: 150, height: 200, fit: BoxFit.cover, cacheWidth: 450),
+                ),
+                const SizedBox(width: 16),
+                Flexible(child: body),
+              ],
+            ),
     );
   }
 }

@@ -34,6 +34,27 @@ class ArchivePhoto {
 
 const archivePhotos = <String, ArchivePhoto>{
   // Les moments ajoutés dans la version 1.1.
+  // 1969 : le Batteur de tam-tam de la FIKIN ; 1970 : la tour de l'Échangeur.
+  'tamtam': ArchivePhoto('batteur-tam-tam-fikin.jpg', 'Le Batteur de tam-tam d\'André Lufwa Mawidi, à l\'entrée de la FIKIN', credit: 'Photo : page Strong', wide: true),
+  'tamtambatteur': ArchivePhoto(
+    'batteur-tam-tam-illustration.jpg',
+    'Un batteur de tam-tam, comme celui qui inspira la statue',
+    credit: 'Illustration recréée, page Strong (ce n\'est pas une photo d\'époque)',
+    wide: true,
+  ),
+  'echangeur': ArchivePhoto(
+    'echangeur-chantier-illustration.jpg',
+    'Le chantier de la tour de l\'Échangeur, années 1970',
+    credit: 'Illustration recréée, page Strong (ce n\'est pas une photo d\'époque)',
+    wide: true,
+  ),
+  'echangeur2022': ArchivePhoto('echangeur-tour-2022.jpg', 'La tour de l\'Échangeur aujourd\'hui, à Limete', credit: 'Ilumbu, Wikimedia Commons, CC BY-SA 4.0', wide: true),
+  'echangeurcolonnes': ArchivePhoto(
+    'echangeur-colonnes-illustration.jpg',
+    'Les colonnes de la tour de l\'Échangeur',
+    credit: 'Illustration recréée, page Strong',
+    wide: true,
+  ),
   'lovanium': ArchivePhoto('lovanium-1969.jpg', 'Des étudiants de Lovanium, 1969', credit: 'Archives', wide: true),
   'zaiko': ArchivePhoto(
     'zaiko-langa-langa.jpg',

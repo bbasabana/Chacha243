@@ -16,6 +16,17 @@ enum EventKind {
   memory,
 }
 
+/// Une question sur un moment : trois réponses, la bonne, ce qu'il faut retenir, et une photo à regarder.
+class EventQuestion {
+  const EventQuestion(this.question, this.options, this.answer, this.why, {this.photo});
+
+  final String question;
+  final List<String> options;
+  final int answer;
+  final String why;
+  final String? photo;
+}
+
 class HistoryEvent {
   const HistoryEvent(
     this.year,
@@ -37,11 +48,15 @@ class HistoryEvent {
     this.brief,
     this.tribute = false,
     this.lifespan,
+    this.ask,
   });
 
   /// Un hommage : le vol fait une courte pause, la grande photo s'affiche (les deux en alternance), puis le texte.
   /// Un grand moment de gloire (le combat du siècle) se montre de la même façon, en grand.
   final bool tribute;
+
+  /// Une question posée juste après la grande photo, pour retenir ce qu'on vient d'apprendre.
+  final EventQuestion? ask;
 
   /// Les années de vie, sous le nom, dans l'hommage (« 1966 – 2024 »).
   final String? lifespan;
@@ -330,6 +345,29 @@ const historyEvents = <HistoryEvent>[
     tribute: true,
   ),
   HistoryEvent(
+    1969.6,
+    EventKind.life,
+    '1969',
+    'Kinshasa',
+    'Le Batteur de tam-tam',
+    'À l\'entrée de la première Foire internationale de Kinshasa (FIKIN), le sculpteur André Lufwa Mawidi dresse '
+        'une grande statue blanche : un homme qui frappe son tam-tam. Elle salue un batteur légendaire des années 1950, '
+        'venu de Ndibu, au Kongo Central. Elle veille toujours sur la FIKIN.',
+    photo: 'tamtam',
+    photo2: 'tamtambatteur',
+    tribute: true,
+    tag: 'SAVIEZ-VOUS ?',
+    medal: 'FIKIN 1969',
+    brief: 'À l\'entrée de la FIKIN, la statue d\'André Lufwa salue un grand batteur du Kongo Central.',
+    ask: EventQuestion(
+      'Qui a sculpté le Batteur de tam-tam de la FIKIN ?',
+      ['André Lufwa Mawidi', 'Papa Wemba', 'Olivier-Clément Cacoub'],
+      0,
+      'André Lufwa Mawidi, professeur à l\'Académie des beaux-arts de Kinshasa, en 1969.',
+      photo: 'tamtam',
+    ),
+  ),
+  HistoryEvent(
     1969.98,
     EventKind.life,
     '24 décembre 1969',
@@ -341,6 +379,29 @@ const historyEvents = <HistoryEvent>[
     brief: 'Nyoka Longo, Papa Wemba et leurs amis inventent une nouvelle rumba.',
     medal: 'Zaïko',
     song: 'zaiko',
+  ),
+  HistoryEvent(
+    1970.4,
+    EventKind.life,
+    '1970 – 1974',
+    'Kinshasa',
+    'La tour de l\'Échangeur',
+    'À Limete, les quatre colonnes de béton de la tour de l\'Échangeur montent vers le ciel : 210 mètres. '
+        'Voulue par Mobutu en mémoire de Lumumba, dessinée par l\'architecte Olivier-Clément Cacoub, elle reste '
+        'inachevée en 1974. Elle est devenue le symbole de Kinshasa.',
+    photo: 'echangeur',
+    photo2: 'echangeur2022',
+    tribute: true,
+    tag: 'SAVIEZ-VOUS ?',
+    medal: 'Tour de l\'Échangeur',
+    brief: 'À Limete, la tour de l\'Échangeur monte jusqu\'à 210 mètres.',
+    ask: EventQuestion(
+      'Combien mesure la tour de l\'Échangeur de Limete ?',
+      ['110 mètres', '210 mètres', '310 mètres'],
+      1,
+      '210 mètres : quatre colonnes de béton, construites de 1970 à 1974.',
+      photo: 'echangeurcolonnes',
+    ),
   ),
   HistoryEvent(
     1970.95,

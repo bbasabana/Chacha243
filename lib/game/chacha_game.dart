@@ -194,7 +194,10 @@ class Mission {
 
 /// Une question d'histoire (ou sur un animal du Congo) contre du kérosène.
 class Quiz {
-  const Quiz(this.question, this.options, this.answer, this.event, {this.why});
+  const Quiz(this.question, this.options, this.answer, this.event, {this.why, this.photo, this.header});
+
+  /// La photo à regarder pour répondre, et le bandeau du haut (sinon : la panne de kérosène).
+  final String? photo, header;
 
   final String question;
   final List<String> options;
@@ -5802,7 +5805,15 @@ class ChachaGame extends FlameGame {
 
   /// Le joueur a lu : la suite, ou le vol reprend. Ce message ne reviendra plus.
   void closePause() {
+    final closed = stagePause.value;
     stagePause.value = null;
+    // Après la grande photo d'un moment qui a sa question : on vérifie ce qu'on vient d'apprendre.
+    if (closed?.tribute?.ask case final q? when !_duel && _askedQuiz.add(closed!.tribute!.title)) {
+      _postQuiz(
+        Quiz(q.question, q.options, q.answer, closed.tribute, why: q.why, photo: q.photo, header: 'QUESTION D\'HISTOIRE · GAGNE DU KÉROSÈNE'),
+        fuelCall: false,
+      );
+    }
     _pauseClosedAt = t;
     if (_pauses.isNotEmpty) {
       _openPause(_pauses.removeAt(0));
@@ -7736,7 +7747,7 @@ class ChachaGame extends FlameGame {
     _postQuiz(Quiz(question, options, options.indexOf(e.title), e));
   }
 
-  void _postQuiz(Quiz q) {
+  void _postQuiz(Quiz q, {bool fuelCall = true}) {
     final e = q.event;
     // Le kérosène ne peut pas attendre : la question passe juste après le message en cours.
     _cue(
@@ -7753,7 +7764,7 @@ class ChachaGame extends FlameGame {
       first: true,
     );
     // Pendant une attaque, la question suffit : la tour se tait.
-    if (_zone != null) return;
+    if (_zone != null || !fuelCall) return;
     _say('Tour de contrôle', Lingala.mafuta, 'Plus de kérosène ! Réponds juste et un ravitaillement arrive.');
     final say = _cues.removeLast();
     _cues.insert(0, say);
