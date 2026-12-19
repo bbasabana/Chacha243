@@ -269,6 +269,16 @@ const archivePhotos = <String, ArchivePhoto>{
     'Mohamed Ali frappe George Foreman, Kinshasa, 30 octobre 1974',
     wide: true,
   ),
+  'bakole': ArchivePhoto(
+    'martin-bakole-2026.jpg',
+    'Martin Bakole, Cardiff, 11 décembre 2026',
+    credit: 'Richard Pelham / Getty Images pour Netflix',
+  ),
+  'bakolewilder': ArchivePhoto(
+    'bakole-wilder-2026.jpg',
+    'Deontay Wilder au tapis, Martin Bakole debout : Cardiff, 11 décembre 2026',
+    credit: 'The Ring',
+  ),
   'ali': ArchivePhoto('mobutu-ali-1974.jpg', 'Mobutu et Mohamed Ali, Kinshasa, 1974'),
   'abala': ArchivePhoto('ayidini-abala.jpg', 'Le pasteur Ayidini Abala'),
   'ldk': ArchivePhoto('laurent-desire-kabila.jpg', 'Laurent-Désiré Kabila'),

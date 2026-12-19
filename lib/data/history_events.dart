@@ -1922,4 +1922,19 @@ const historyEvents = <HistoryEvent>[
     photo: 'phnompenh2026',
     brief: 'Pas de vote à Phnom Penh : Juliana Lumumba reste candidate pour 2027.',
   ),
+  HistoryEvent(
+    2026.94,
+    EventKind.glory,
+    '11 décembre 2026',
+    'Cardiff',
+    'Bakole bat Wilder',
+    'Au Principality Stadium de Cardiff, le soir de Fury – Joshua, le Congolais Martin Bakole affronte l\'Américain '
+        'Deontay Wilder, ancien champion du monde des poids lourds. Appelé trois semaines avant pour remplacer un autre boxeur, '
+        'il l\'arrête au 3e round et gagne la ceinture WBA Gold. Né à Kananga en 1993, il boxe depuis l\'Écosse.',
+    photo: 'bakole',
+    photo2: 'bakolewilder',
+    tribute: true,
+    medal: 'Bakole · Cardiff 2026',
+    brief: 'À Cardiff, le Congolais Martin Bakole arrête Deontay Wilder au 3e round.',
+  ),
 ];
