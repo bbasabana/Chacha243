@@ -5,11 +5,13 @@ import 'soft_dialog.dart';
 
 /// Après le premier vol, le jeu propose une seule fois de poser son widget sur l'écran d'accueil (Android).
 /// C'est Android qui demande ensuite l'accord du joueur : le jeu ne pose jamais rien tout seul.
-Future<void> offerHomeWidget(BuildContext context, {required double year}) async {
-  if (!await ScreenWidget.offerDue() || !context.mounted) return;
+/// Vrai si la carte s'est affichée.
+Future<bool> offerHomeWidget(BuildContext context, {required double year}) async {
+  if (!await ScreenWidget.offerDue() || !context.mounted) return false;
   await ScreenWidget.offered();
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   if (await showWidgetOffer(context, year: year) && context.mounted) await addHomeWidget(context);
+  return true;
 }
 
 /// La carte qui propose le widget : « Plus tard » ou « Oui, l'ajouter ».

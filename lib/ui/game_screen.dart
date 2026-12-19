@@ -27,6 +27,8 @@ import 'cockpit_panel.dart';
 import 'duel_overlay.dart';
 import 'duel_screen.dart';
 import 'finale.dart';
+import '../painting/earth.dart';
+import 'flight_cam.dart';
 import 'flight_log.dart';
 import 'garage.dart';
 import 'glass.dart';
@@ -109,6 +111,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // Les images satellite des caméras de vol (radar, sol vu du poste de pilotage), prêtes avant la première caméra.
+    Earth.load();
     WidgetsBinding.instance.addObserver(this);
     Glass.cheap = true;
     // Au décollage, plus de musique : seulement le vol.
@@ -309,6 +313,17 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             ),
             IgnorePointer(
               child: MaintenanceCard(key: ObjectKey(_game.maint), game: _game),
+            ),
+            // Les caméras de vol : dehors (360°), le radar, le poste de pilotage. Tout l'écran, bord à bord.
+            Positioned.fill(
+              child: ValueListenableBuilder(
+                valueListenable: _game.flightCam,
+                builder: (_, cam, _) => cam == null
+                    ? const SizedBox.shrink()
+                    : _Scaled(
+                        child: FlightCamView(key: ValueKey(cam), cam: cam, onClose: _game.closeFlightCam),
+                      ),
+              ),
             ),
             if (widget.duel case final d?)
               Positioned.fill(

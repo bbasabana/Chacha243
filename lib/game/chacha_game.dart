@@ -18,6 +18,7 @@ import '../data/window_animals.dart';
 import '../painting/aircraft_painter.dart';
 import '../painting/flag_painter.dart';
 import '../theme/chacha_colors.dart';
+import '../ui/flight_cam.dart';
 import 'achievements.dart';
 import 'ads.dart';
 import 'checkpoint.dart';
@@ -761,6 +762,12 @@ class ChachaGame extends FlameGame {
 
   /// Le hublot : un animal du Congo passe derrière la vitre, quand le ciel est libre.
   final windowView = ValueNotifier<WindowAnimal?>(null);
+
+  /// Une caméra de vol : l'avion vu de dehors, le radar, ou le poste de pilotage. Le vol attend pendant qu'on regarde.
+  final flightCam = ValueNotifier<FlightCam?>(null);
+  double _nextFlightCam = -1, _flightCamWait = 0, _cruiseSince = 0;
+  int _flightCamCount = 0;
+  Airport? _legFrom;
 
   /// L'étape à lire : le vol attend (null : on pilote).
   final stagePause = ValueNotifier<StagePause?>(null);
@@ -1651,7 +1658,11 @@ class ChachaGame extends FlameGame {
     }
     if (p == FlightPhase.cruising) {
       _hudAwakeUntil = t + 8;
+      _cruiseSince = t;
+      // La première caméra vient une fois l'avion bien installé en croisière.
+      if (_nextFlightCam < 0) _nextFlightCam = t + 35;
     }
+    if (p == FlightPhase.climbing) _legFrom = _airport;
     if (p == FlightPhase.rolling && !_startSent) {
       _startSent = true;
       _yearSent = year.floor();
@@ -2184,6 +2195,14 @@ class ChachaGame extends FlameGame {
       if (_pauseWait > (autopilot ? 0.3 : (stagePause.value?.tribute != null ? tributeSeconds + 1 : 20))) closePause();
       return;
     }
+    // Une caméra de vol : l'avion attend, bien droit, qu'on reprenne les commandes.
+    if (flightCam.value != null) {
+      _flightCamWait += dt;
+      pitch *= math.max(0, 1 - dt * 5);
+      vy = 0;
+      if (_flightCamWait > FlightCam.seconds + (autopilot ? 0.3 : 1.5)) closeFlightCam();
+      return;
+    }
     // Une étape arrive : le vol ralentit jusqu'à l'arrêt. Après « Continuer », il reprend sa vitesse en douceur.
     if (phase == FlightPhase.crashed) _pauseComing = null;
     if (_pauseComing case final p?) {
@@ -2247,6 +2266,7 @@ class ChachaGame extends FlameGame {
     }
     _updateCamera();
     _updateWindow();
+    _updateFlightCam();
     _updateRepaint(dt);
     _updateShells(dt);
     if (phase == FlightPhase.cruising) {
@@ -5912,6 +5932,91 @@ class ChachaGame extends FlameGame {
     _windowShown.add(animal);
     _achieve(Achievement.naturalist, animal.name);
     _cue(() => windowView.value = animal, 8, hide: () => windowView.value = null, still: () => _skyFree);
+  }
+
+  /// Ce qui retient la prochaine caméra de vol (pour les tests), ou null si elle peut venir.
+  @visibleForTesting
+  String? get flightCamHeldBy {
+    final ahead = _nextZone < warZones.length ? warZones[_nextZone] : null;
+    for (final (why, held) in [
+      ('pas encore', _nextFlightCam < 0 || t < _nextFlightCam),
+      ('duel', _duel),
+      ('phase', phase != FlightPhase.cruising),
+      ('décollage', t - _cruiseSince < 12),
+      ('fin', _finaleT >= 0 || _bT >= 0 || _boulevardSoon),
+      ('escale', _offerPending),
+      ('cabine', _camTalk != null || cabin.value != null),
+      ('messages', _cues.length > 1 || banner.value != null),
+      ('danger', _hazards.isNotEmpty),
+      // Pendant la chanson d'un moment (Tabu Ley, Papa Wemba…), le calendrier attend la musique : pas de caméra.
+      ('chanson', _songHold != null || t - _storySongAt < 75),
+      ('scène', _onStage?.story != null),
+      ('ciel', !_skyFree),
+      ('calme', t < _calmUntil || t < _pauseClosedAt + 5),
+      ('pause', stagePause.value != null || _pauseComing != null),
+      ('fenêtre', windowView.value != null || card.value != null || quiz.value != null || meal.value != null),
+      ('tournant', turningPoint.value != null),
+      ('moment', _pickups.any((p) => p.event != null)),
+      ('histoire', _nextEvent < historyEvents.length && historyEvents[_nextEvent].year < year + 0.15),
+      ('guerre', ahead != null && year >= ahead.from - 1.2),
+    ]) {
+      if (held) return why;
+    }
+    return null;
+  }
+
+  /// Les caméras de vol viennent de temps en temps, jamais pendant une guerre, un orage ou un message.
+  void _updateFlightCam() {
+    // Une reprise commence directement en croisière : la première caméra attend quand même un peu.
+    if (_nextFlightCam < 0 && phase == FlightPhase.cruising) {
+      _nextFlightCam = t + 35;
+      _cruiseSince = t;
+    }
+    if (flightCamHeldBy != null) return;
+    _nextFlightCam = t + 110 + _rng.nextDouble() * 50;
+    showFlightCam(FlightCamKind.values[_flightCamCount % FlightCamKind.values.length]);
+  }
+
+  /// Ouvre une caméra de vol tout de suite.
+  void showFlightCam(FlightCamKind kind) {
+    final m = mission.value;
+    final from = _legFrom ?? airports.first;
+    var to = m == null ? null : (m.boarded ? m.to : m.from);
+    if (to == null || to == from) {
+      final open = [for (final a in airports) if (a.openAt(year) && a != from) a];
+      to = open[(_flightCamCount * 5 + year.floor()) % open.length];
+    }
+    final h = hud.value;
+    final minutes = math.max(3, ((t - _cruiseSince) / 4 + 6).round());
+    // Le poste de pilotage : de nuit une fois sur deux, en commençant par la nuit.
+    final cockpits = _flightCamCount ~/ FlightCamKind.values.length;
+    flightCam.value = FlightCam(
+      kind: kind,
+      type: type,
+      livery: liveryShown,
+      year: year,
+      airline: _airline.name,
+      altitude: math.max(h?.altitude ?? 33000, 24000),
+      speedKmh: math.max(h?.speedKmh ?? 820, 380),
+      from: from,
+      to: to,
+      progress: (0.2 + ((t - _cruiseSince) / 600)).clamp(0.2, 0.85),
+      minutes: minutes,
+      night: cockpits.isEven,
+    );
+    _flightCamCount++;
+    _flightCamWait = 0;
+    _pushHud();
+  }
+
+  /// On reprend les commandes : le vol repart doucement.
+  void closeFlightCam() {
+    if (flightCam.value == null) return;
+    flightCam.value = null;
+    _pauseClosedAt = t;
+    _resumeT = 0;
+    _cueGap = math.max(_cueGap, 3.5);
+    _pushHud();
   }
 
   void _showCameraLine() {

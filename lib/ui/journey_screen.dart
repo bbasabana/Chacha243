@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/aircraft_types.dart';
 import '../data/archive.dart';
@@ -17,7 +18,28 @@ import 'glass.dart';
 /// Les années déjà gagnées brillent en or, l'avion montre où l'on en est, et les années suivantes
 /// restent fermées : on y devine les moments à débloquer en continuant le vol.
 class JourneyScreen extends StatefulWidget {
-  const JourneyScreen({super.key, required this.reached, this.seen = const {}, this.onPlay});
+  const JourneyScreen({super.key, required this.reached, this.seen = const {}, this.onPlay, this.afterFlight = false});
+
+  /// Ouvert tout seul au retour d'un vol : un mot en haut dit pourquoi.
+  final bool afterFlight;
+
+  static const _countKey = 'chacha243.journey.flights', _lastKey = 'chacha243.journey.lastShown';
+
+  /// Après un vol, le parcours s'ouvre tout seul quand le pilote a vraiment avancé :
+  /// une nouvelle décennie, au moins trois ans de plus, ou quatre vols depuis la dernière fois.
+  /// Jamais deux vols de suite, et jamais après un vol qui n'a presque rien gagné.
+  static Future<bool> dueAfterFlight(double before, double after) async {
+    final prefs = await SharedPreferences.getInstance();
+    final count = (prefs.getInt(_countKey) ?? 0) + 1;
+    await prefs.setInt(_countKey, count);
+    final since = count - (prefs.getInt(_lastKey) ?? 0);
+    final gained = after - before;
+    if (gained < 0.25) return false;
+    final decade = (after ~/ 10) > (before ~/ 10);
+    final due = since >= 2 && (decade || gained >= 3 || since >= 4);
+    if (due) await prefs.setInt(_lastKey, count);
+    return due;
+  }
 
   /// L'année la plus loin atteinte (point de reprise ou meilleur vol).
   final double reached;
@@ -270,9 +292,9 @@ class _JourneyScreenState extends State<JourneyScreen> with TickerProviderStateM
                           children: [
                             const Icon(Icons.route_rounded, color: ChachaColors.yellow, size: 20),
                             const SizedBox(width: 8),
-                            const Text(
-                              'Ton parcours',
-                              style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                            Text(
+                              widget.afterFlight ? 'Après ce vol : voici où tu es' : 'Ton parcours',
+                              style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
                             ),
                             Container(
                               width: 1.5,

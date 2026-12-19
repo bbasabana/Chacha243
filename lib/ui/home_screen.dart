@@ -134,29 +134,39 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }
   }
 
+  /// L'année la plus loin atteinte : le point de reprise, ou le meilleur vol.
+  double get _reached => _saved?.year ?? flights.value.fold<double>(1960, (m, f) => math.max(m, f.year));
+
   Future<void> _play({Checkpoint? from}) async {
     await Music.instance.stop();
     if (!mounted) return;
+    final before = _reached;
     await Navigator.of(context).push(_fade(GameScreen(type: selectedAircraft.value, resume: from)));
     await _loadSaved();
     Music.instance.play('chacha', loop: true);
     // Après le premier vol, une seule fois : poser le widget du jeu sur l'écran d'accueil (Android).
-    if (mounted && !kIsWeb) await offerHomeWidget(context, year: _saved?.year ?? 1960);
+    final offered = mounted && !kIsWeb && await offerHomeWidget(context, year: _saved?.year ?? 1960);
+    // Après certains vols, le parcours s'ouvre tout seul pour montrer où l'on en est ; on le ferme d'un geste.
+    if (!offered && mounted && await JourneyScreen.dueAfterFlight(before, _reached)) {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) await _journey(afterFlight: true);
+    }
   }
 
   void _hangar() => Navigator.of(context).push(_fade(const HangarScreen()));
 
   /// Le parcours : où en est le pilote, de 1960 à 2027, et ce qu'il débloque en continuant.
-  Future<void> _journey() async {
+  Future<void> _journey({bool afterFlight = false}) async {
     final seen = await Checkpoint.loadSeen();
     if (!mounted) return;
     final cp = _saved;
-    final reached = cp?.year ?? flights.value.fold<double>(1960, (m, f) => math.max(m, f.year));
-    Navigator.of(context).push(
+    final reached = _reached;
+    await Navigator.of(context).push(
       _fade(
         JourneyScreen(
           reached: reached,
           seen: seen,
+          afterFlight: afterFlight,
           onPlay: cp != null && cp.money >= 0
               ? () {
                   Navigator.of(context).pop();
