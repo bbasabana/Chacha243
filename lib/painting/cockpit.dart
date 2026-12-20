@@ -53,9 +53,12 @@ class CockpitData {
 /// Le poste de pilotage vu de derrière les deux pilotes : le pare-brise, le sol satellite,
 /// l'auvent et son panneau de pilote automatique, les écrans (ou les cadrans), le pupitre central.
 class CockpitPainter extends CustomPainter {
-  CockpitPainter(this.d, this.t);
+  CockpitPainter(this.d, this.t, {this.pitch = 0});
   final CockpitData d;
   final double t;
+
+  /// Le tangage de l'avion que le joueur pilote (négatif = nez levé) : l'horizon descend quand on monte.
+  final double pitch;
 
   // L'intérieur ne bouge pas : on le dessine une fois, puis on le repose à chaque image.
   static ui.Picture? _inside;
@@ -69,7 +72,13 @@ class CockpitPainter extends CustomPainter {
     canvas.translate(w / 2, h / 2);
     canvas.scale(1.025);
     canvas.translate(-w / 2 + math.sin(t * 0.7) * w * 0.002, -h / 2 + math.sin(t * 1.13) * h * 0.003);
+    // Dehors, l'horizon suit les commandes du joueur : il descend quand l'avion monte, et penche un peu.
+    canvas.save();
+    canvas.translate(w / 2, h * 0.275);
+    canvas.rotate(pitch * 0.12);
+    canvas.translate(-w / 2, -h * 0.275 - pitch * h * 0.42);
     _outside(canvas, size);
+    canvas.restore();
     final key = Object.hash(size, identityHashCode(d));
     if (_insideKey != key || _inside == null) {
       final rec = ui.PictureRecorder();
@@ -86,7 +95,7 @@ class CockpitPainter extends CustomPainter {
     final w = size.width, h = size.height;
     final night = d.night;
     final horizon = h * 0.275, focal = w * 0.95;
-    final sky = Rect.fromLTRB(-20, -20, w + 20, horizon + 2);
+    final sky = Rect.fromLTRB(-w * 0.1, -h * 0.4, w * 1.1, horizon + 2);
     c.drawRect(
       sky,
       Paint()
@@ -111,8 +120,8 @@ class CockpitPainter extends CustomPainter {
       c.drawCircle(moon, h * 0.016, Paint()..color = const Color(0xFFEDEBE2));
     }
     // Le sol : l'image satellite de la NASA, posée en perspective.
-    final ground = Rect.fromLTRB(-20, horizon, w + 20, h * 0.6);
-    c.drawRect(ground, Paint()..color = night ? const Color(0xFF05070B) : const Color(0xFF51623F));
+    final ground = Rect.fromLTRB(-w * 0.1, horizon, w * 1.1, h * 0.6);
+    c.drawRect(Rect.fromLTRB(ground.left, ground.top, ground.right, h), Paint()..color = night ? const Color(0xFF05070B) : const Color(0xFF51623F));
     final img = night ? Earth.night : Earth.day;
     final altKm = d.altFt * 0.0003048;
     if (img != null) {
@@ -262,7 +271,7 @@ class CockpitPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(CockpitPainter old) => old.t != t || old.d != d;
+  bool shouldRepaint(CockpitPainter old) => old.pitch != pitch || old.t != t || old.d != d;
 }
 
 // ======================================================================================================
@@ -1038,14 +1047,14 @@ class _Inside {
     final shirtLow = night ? const Color(0xFF2A3038) : const Color(0xFF9AA3AE);
     // le dos et les épaules, en chemise blanche
     final torso = Path()
-      ..moveTo(cx - w * 0.14, h * 1.05)
-      ..lineTo(cx - w * 0.13, h * 0.82)
-      ..quadraticBezierTo(cx - w * 0.125, h * 0.745, cx - w * 0.07, h * 0.735)
-      ..quadraticBezierTo(cx - w * 0.035, h * 0.728, cx - w * 0.024, h * 0.715)
-      ..lineTo(cx + w * 0.024, h * 0.715)
-      ..quadraticBezierTo(cx + w * 0.035, h * 0.728, cx + w * 0.07, h * 0.735)
-      ..quadraticBezierTo(cx + w * 0.125, h * 0.745, cx + w * 0.13, h * 0.82)
-      ..lineTo(cx + w * 0.14, h * 1.05)
+      ..moveTo(cx - w * 0.104, h * 1.05)
+      ..lineTo(cx - w * 0.098, h * 0.82)
+      ..quadraticBezierTo(cx - w * 0.094, h * 0.748, cx - w * 0.058, h * 0.737)
+      ..quadraticBezierTo(cx - w * 0.032, h * 0.729, cx - w * 0.022, h * 0.715)
+      ..lineTo(cx + w * 0.022, h * 0.715)
+      ..quadraticBezierTo(cx + w * 0.032, h * 0.729, cx + w * 0.058, h * 0.737)
+      ..quadraticBezierTo(cx + w * 0.094, h * 0.748, cx + w * 0.098, h * 0.82)
+      ..lineTo(cx + w * 0.104, h * 1.05)
       ..close();
     c.drawPath(torso, Paint()..shader = ui.Gradient.linear(Offset(cx, h * 0.72), Offset(cx, h * 0.95), [shirtTop, shirtLow]));
     // le pli du dos
@@ -1067,9 +1076,9 @@ class _Inside {
     // les épaulettes : quatre galons pour le commandant, trois pour le copilote
     for (final s in [-1.0, 1.0]) {
       c.save();
-      c.translate(cx + s * w * 0.085, h * 0.742);
+      c.translate(cx + s * w * 0.068, h * 0.744);
       c.rotate(s * 0.12);
-      final ep = Rect.fromCenter(center: Offset.zero, width: w * 0.05, height: h * 0.02);
+      final ep = Rect.fromCenter(center: Offset.zero, width: w * 0.034, height: h * 0.018);
       c.drawRRect(RRect.fromRectAndRadius(ep, const Radius.circular(1.5)), Paint()..color = const Color(0xFF111522));
       final stripes = captain ? 4 : 3;
       for (var i = 0; i < stripes; i++) {
@@ -1113,7 +1122,7 @@ class _Inside {
     }
     // le dossier du fauteuil, en cuir, devant la caméra
     final seat = RRect.fromRectAndCorners(
-      Rect.fromLTRB(cx - w * 0.15, h * 0.835, cx + w * 0.15, h * 1.08),
+      Rect.fromLTRB(cx - w * 0.118, h * 0.835, cx + w * 0.118, h * 1.08),
       topLeft: Radius.circular(w * 0.05),
       topRight: Radius.circular(w * 0.05),
     );

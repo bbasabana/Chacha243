@@ -500,7 +500,7 @@ class _Jet {
   bool get hunter => shots > 0 || stopX > 0;
   int shots;
   final double stopX;
-  double fireT = 1.2, age = 0, vy = 0;
+  double fireT = 1.2, age = 0, vy = 0, leaveT = 0;
   bool leaving = false;
 
   /// Il s'en va tout droit, plein gaz, et s'efface au loin : de 0 (là) à 1 (disparu).
@@ -2198,13 +2198,11 @@ class ChachaGame extends FlameGame {
       if (_pauseWait > (autopilot ? 0.3 : (stagePause.value?.tribute != null ? tributeSeconds + 1 : 20))) closePause();
       return;
     }
-    // Une caméra de vol : l'avion attend, bien droit, qu'on reprenne les commandes.
+    // Une caméra de vol est un changement de plan : le vol continue et le joueur pilote pendant ce temps.
+    // Elle coupe tout de suite si quelque chose arrive dans le ciel ou à l'écran.
     if (flightCam.value != null) {
       _flightCamWait += dt;
-      pitch *= math.max(0, 1 - dt * 5);
-      vy = 0;
-      if (_flightCamWait > FlightCam.seconds + (autopilot ? 0.3 : 1.5)) closeFlightCam();
-      return;
+      if (_flightCamWait > FlightCam.seconds || _flightCamCut) closeFlightCam();
     }
     // Une étape arrive : le vol ralentit jusqu'à l'arrêt. Après « Continuer », il reprend sa vitesse en douceur.
     if (phase == FlightPhase.crashed) _pauseComing = null;
@@ -5999,8 +5997,6 @@ class ChachaGame extends FlameGame {
     }
     final h = hud.value;
     final minutes = math.max(3, ((t - _cruiseSince) / 4 + 6).round());
-    // Le poste de pilotage : de nuit une fois sur deux, en commençant par la nuit.
-    final cockpits = _flightCamCount ~/ FlightCamKind.values.length;
     flightCam.value = FlightCam(
       kind: kind,
       type: type,
@@ -6013,20 +6009,40 @@ class ChachaGame extends FlameGame {
       to: to,
       progress: (0.2 + ((t - _cruiseSince) / 600)).clamp(0.2, 0.85),
       minutes: minutes,
-      night: cockpits.isEven,
+      // Le ciel du jeu est celui du jour pendant la croisière : le poste de pilotage aussi.
+      night: false,
     );
+    // Pendant le plan, rien de nouveau n'arrive dans le ciel : pas d'oiseaux, pas d'orage, pas de danger.
+    final quiet = t + FlightCam.seconds + 3;
+    _nextBirds = math.max(_nextBirds, quiet);
+    _nextHazard = math.max(_nextHazard, quiet);
     _flightCamCount++;
     _flightCamWait = 0;
     _pushHud();
   }
 
-  /// On reprend les commandes : le vol repart doucement.
+  /// Ce qui coupe la caméra : un danger, une fiche, un message, la fin de la croisière.
+  bool get _flightCamCut =>
+      phase != FlightPhase.cruising ||
+      _zone != null ||
+      _jets.isNotEmpty ||
+      _hazards.isNotEmpty ||
+      _birds.any((b) => b.x > planeX - 40 * _unit) ||
+      _clouds.any((c) => c.storm && c.x > planeX - c.r && c.x < _w * 1.3) ||
+      _pauseComing != null ||
+      stagePause.value != null ||
+      card.value != null ||
+      quiz.value != null ||
+      meal.value != null ||
+      turningPoint.value != null ||
+      cabin.value != null ||
+      _pickups.any((p) => p.event != null);
+
+  /// Retour à la vue habituelle : le vol n'a jamais cessé.
   void closeFlightCam() {
     if (flightCam.value == null) return;
     flightCam.value = null;
-    _pauseClosedAt = t;
-    _resumeT = 0;
-    _cueGap = math.max(_cueGap, 3.5);
+    _cueGap = math.max(_cueGap, 2.5);
     _pushHud();
   }
 
@@ -8437,7 +8453,7 @@ class ChachaGame extends FlameGame {
     }
     _jets
       ..addAll(fired)
-      ..removeWhere((j) => j.x < -_jetLength || j.y < -_h * 0.4 || j.gone >= 1);
+      ..removeWhere((j) => j.x < -_jetLength * 1.7 || j.y < -_h * 0.4 || j.gone >= 1);
     _zoneFade = (_zoneFade + (_zone != null ? dt : -dt) * 0.8).clamp(0.0, 1.0);
 
     // Le volcan défile lentement, loin en bas, et crache des bombes de lave.
@@ -9004,7 +9020,7 @@ class ChachaGame extends FlameGame {
     if (phase == FlightPhase.ground) _drawCrew(canvas, behind: false);
     for (final j in _jets) {
       if (j.wait > 0) continue;
-      if (j.gone > 0) {
+      if (j.gone > 0 && !j.leaving) {
         // Il s'éloigne dans la profondeur du ciel : plus petit, plus pâle, puis plus rien.
         final k = Curves.easeIn.transform(j.gone);
         canvas.save();
@@ -9347,9 +9363,13 @@ class ChachaGame extends FlameGame {
   void _huntStep(_Jet j, double dt, double move, List<_Jet> fired) {
     j.age += dt;
     if (j.leaving) {
-      // Ses tirs finis, il file tout droit, plein gaz, et s'efface au loin : il ne touche plus personne.
-      j.gone = math.min(1, j.gone + dt / (j.heli ? 1.8 : 1.2));
-      j.x -= (j.heli ? _w * 0.22 : _w * 0.6) * dt * (0.4 + j.gone);
+      // Ses tirs finis, il met plein gaz et passe : il croise ton avion, le dépasse et sort de l'écran
+      // par la gauche, comme un vrai appareil. Il ne touche plus personne.
+      final push = math.min(1.0, j.leaveT += dt);
+      j.x -= (j.heli ? _w * 0.38 : _w * 0.9) * dt * (0.35 + push);
+      // L'hélicoptère passe au-dessus de toi, le chasseur reprend un peu d'altitude en s'éloignant.
+      final lift = j.heli ? (planeY - _h * 0.22).clamp(_h * 0.06, _h * 0.4) : j.y - _h * 0.05;
+      j.y += ((lift - j.y) * 1.2).clamp(-_h * 0.25, _h * 0.25) * dt;
       return;
     }
     if (j.x > j.stopX) {

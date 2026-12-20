@@ -48,7 +48,7 @@ class FlightCam {
   final int minutes;
   final bool night;
 
-  static const seconds = 9.0;
+  static const seconds = 6.0;
 
   /// L'indicatif du vol : Chacha 243.
   static const callsign = 'CH243', radioName = 'Chacha 243';
@@ -126,12 +126,18 @@ class FlightCam {
   }
 }
 
-/// La caméra à l'écran : elle s'ouvre en fondu, dure [FlightCam.seconds], et se ferme d'un toucher.
+/// La caméra à l'écran : un changement de plan pendant le vol. Elle s'ouvre en fondu et dure [FlightCam.seconds].
+/// Le jeu ne s'arrête pas : les touchers passent à travers et pilotent l'avion, que la caméra suit.
 class FlightCamView extends StatefulWidget {
-  const FlightCamView({super.key, required this.cam, required this.onClose});
+  const FlightCamView({super.key, required this.cam, required this.onClose, this.pitch = _level});
 
   final FlightCam cam;
   final VoidCallback onClose;
+
+  /// Le tangage de l'avion piloté, lu à chaque image (négatif = nez levé).
+  final double Function() pitch;
+
+  static double _level() => 0;
 
   @override
   State<FlightCamView> createState() => _FlightCamViewState();
@@ -169,13 +175,12 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final cam = widget.cam;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _close,
+    return IgnorePointer(
       child: AnimatedBuilder(
         animation: _clock,
         builder: (_, _) {
           final s = _clock.value * FlightCam.seconds;
+          final pitch = widget.pitch();
           final fade = (math.min(s / 0.5, (FlightCam.seconds - s) / 0.5)).clamp(0.0, 1.0);
           return Opacity(
             opacity: Curves.easeOut.transform(fade),
@@ -184,9 +189,9 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
               children: [
                 CustomPaint(
                   painter: switch (cam.kind) {
-                    FlightCamKind.exterior => _ExteriorPainter(cam, s),
+                    FlightCamKind.exterior => _ExteriorPainter(cam, s, pitch),
                     FlightCamKind.radar => _RadarPainter(cam, s),
-                    FlightCamKind.cockpit => CockpitPainter(_cockpit, s),
+                    FlightCamKind.cockpit => CockpitPainter(_cockpit, s, pitch: pitch),
                   },
                 ),
                 ..._labels(cam, s),
@@ -204,10 +209,6 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
       Opacity(opacity: k, child: Transform.translate(offset: Offset(0, 16 * (1 - k)), child: child));
 
   List<Widget> _labels(FlightCam cam, double s) {
-    const hint = Text(
-      'Toucher pour reprendre les commandes',
-      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600, shadows: [Shadow(blurRadius: 6)]),
-    );
     switch (cam.kind) {
       case FlightCamKind.exterior:
         return [
@@ -274,7 +275,6 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
               ),
             ),
           ),
-          const Positioned(bottom: 10, left: 0, right: 0, child: Center(child: hint)),
         ];
       case FlightCamKind.radar:
         return [
@@ -301,7 +301,6 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
             bottom: 8,
             child: Text(Earth.credit, style: TextStyle(color: Color(0x99FFFFFF), fontSize: 9.5, fontWeight: FontWeight.w600, shadows: [Shadow(blurRadius: 3)])),
           ),
-          const Positioned(bottom: 8, left: 0, right: 0, child: Center(child: hint)),
         ];
       case FlightCamKind.cockpit:
         return [
@@ -353,7 +352,6 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
               ),
             ),
           ),
-          const Positioned(bottom: 6, left: 0, right: 0, child: Center(child: hint)),
           const Positioned(
             right: 12,
             bottom: 8,
@@ -403,9 +401,9 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
 // 1. Dehors : la caméra fait le tour de l'avion, au-dessus de la mer de nuages et de la forêt.
 // =====================================================================================================
 class _ExteriorPainter extends CustomPainter {
-  _ExteriorPainter(this.cam, this.s);
+  _ExteriorPainter(this.cam, this.s, this.pitch);
   final FlightCam cam;
-  final double s;
+  final double s, pitch;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -489,12 +487,14 @@ class _ExteriorPainter extends CustomPainter {
     final model = Plane3D.of(cam.type, cam.livery);
     model.paint(
       canvas,
-      Offset(w / 2, h * 0.5 + math.sin(s * 1.3) * h * 0.012),
+      // L'avion suit les commandes : il lève le nez et monte dans l'image quand on monte, et l'inverse.
+      Offset(w / 2, h * 0.5 + pitch * h * 0.35 + math.sin(s * 1.3) * h * 0.01),
       focal,
       yaw: yaw,
       elevation: elev,
       distance: 1.45,
-      bank: 0.05 * math.sin(s * 0.7),
+      bank: 0.04 * math.sin(s * 0.7),
+      pitch: -pitch * 0.9,
       spin: s * 38,
     );
   }
@@ -502,7 +502,7 @@ class _ExteriorPainter extends CustomPainter {
   static double _wrap(double a) => (a + math.pi) % (2 * math.pi) - math.pi;
 
   @override
-  bool shouldRepaint(_ExteriorPainter old) => old.s != s || old.cam != cam;
+  bool shouldRepaint(_ExteriorPainter old) => old.s != s || old.pitch != pitch || old.cam != cam;
 }
 
 // =====================================================================================================

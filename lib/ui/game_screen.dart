@@ -321,7 +321,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 builder: (_, cam, _) => cam == null
                     ? const SizedBox.shrink()
                     : _Scaled(
-                        child: FlightCamView(key: ValueKey(cam), cam: cam, onClose: _game.closeFlightCam),
+                        child: FlightCamView(key: ValueKey(cam), cam: cam, onClose: _game.closeFlightCam, pitch: () => _game.pitch),
                       ),
               ),
             ),
