@@ -4077,7 +4077,8 @@ class ChachaGame extends FlameGame {
     final foot = Offset(door.dx + (base - door.dy) * 1.05, base);
     final stair = (foot - door).distance;
     final people = math.min(7, math.max(3, _boardCount));
-    final gap = u * 0.78, queue = (people - 1) * gap;
+    // Assez d'espace entre deux passagers : sur l'escalier, chacun a sa marche, l'un après l'autre.
+    final gap = u * 1.12, queue = (people - 1) * gap;
     final leaving = phase == FlightPhase.ground && _stopPurpose == 2;
 
     // Un point de l'avion (0 à 100 de la queue au nez, en hauteur depuis l'axe du fuselage) sur l'écran.
@@ -4085,7 +4086,11 @@ class ChachaGame extends FlameGame {
     final hh = type.bodyHeight / 2;
     // La soute arrière ouverte et son tapis : les valises du chariot montent dans l'avion (ou en descendent).
     _drawHold(canvas, local, hh, base, u, leaving);
-    _drawBaggageCart(canvas, Offset(local(47, 0).dx, base), u, leaving, handler: Offset(local(35.5, 0).dx, base));
+    // Le tracteur à bagages arrive avec son chariot, puis s'arrête sous la soute.
+    final arrive = leaving ? 0.0 : 1 - Curves.easeOutCubic.transform((_boardK / 0.14).clamp(0.0, 1.0));
+    final cartAt = Offset(local(47, 0).dx - arrive * _w * 0.9, base);
+    _drawBaggageCart(canvas, cartAt, u, leaving, handler: arrive > 0.05 ? null : Offset(local(35.5, 0).dx, base));
+    _drawBaggageTug(canvas, cartAt.translate(u * 0.9 + u * 0.36, 0), u, moving: arrive > 0.01);
     _drawAirstair(canvas, door, foot, base, u);
 
     // Les potelets et leur cordon, derrière la file
@@ -4125,7 +4130,16 @@ class ChachaGame extends FlameGame {
     for (var i = people - 1; i >= 0; i--) {
       final d = stair + i * gap - travel * k;
       if (d <= 0) continue;
-      final at = d < stair ? Offset.lerp(door, foot, d / stair)! : Offset(foot.dx + d - stair, base);
+      // Sur l'escalier, on monte marche par marche : un pas, une marche, un léger temps.
+      Offset at;
+      if (d < stair) {
+        const n = 10;
+        final f = d / stair * n, step = f.floor();
+        final e = Curves.easeInOut.transform(((f - step - 0.3) / 0.7).clamp(0.0, 1.0));
+        at = Offset.lerp(door, foot, (step + e) / n)!;
+      } else {
+        at = Offset(foot.dx + d - stair, base);
+      }
       // À la porte, le passager disparaît dans l'avion.
       final fade = (d / (u * 0.45)).clamp(0.0, 1.0);
       if (fade < 1) {
@@ -4221,6 +4235,122 @@ class ChachaGame extends FlameGame {
     canvas.drawLine(low, foot.translate(0, -u * 0.16), rail);
   }
 
+  /// Le tracteur à bagages, jaune comme ceux des aéroports : capot, cabine ouverte sous son toit,
+  /// le chauffeur en gilet orange, le gyrophare qui tourne. [hitch] est son crochet d'attelage, à l'arrière.
+  void _drawBaggageTug(Canvas c, Offset hitch, double u, {required bool moving}) {
+    final x0 = hitch.dx, base = hitch.dy;
+    final len = u * 1.25, top = base - u * 0.42;
+    c.drawOval(
+      Rect.fromCenter(center: Offset(x0 + len / 2, base + u * 0.02), width: len * 1.15, height: u * 0.12),
+      Paint()..color = const Color(0x33000000),
+    );
+    // Le châssis bas et le capot moteur à l'avant
+    final body = Path()
+      ..moveTo(x0, base - u * 0.1)
+      ..lineTo(x0, top + u * 0.06)
+      ..lineTo(x0 + len * 0.55, top + u * 0.06)
+      ..lineTo(x0 + len * 0.6, top - u * 0.02)
+      ..lineTo(x0 + len * 0.93, top + u * 0.02)
+      ..quadraticBezierTo(x0 + len, top + u * 0.05, x0 + len, top + u * 0.14)
+      ..lineTo(x0 + len, base - u * 0.1)
+      ..close();
+    final bodyRect = Rect.fromLTRB(x0, top - u * 0.02, x0 + len, base - u * 0.1);
+    c.drawPath(
+      body,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFD84A), Color(0xFFF2B705), Color(0xFFB98500)],
+        ).createShader(bodyRect),
+    );
+    // La bande noire et jaune du pare-chocs, la calandre, le phare
+    c.drawRect(Rect.fromLTRB(x0, base - u * 0.17, x0 + len, base - u * 0.1), Paint()..color = const Color(0xFF23262C));
+    for (var i = 0; i < 6; i++) {
+      final bx = x0 + len * (0.08 + i * 0.16);
+      c.drawLine(Offset(bx, base - u * 0.11), Offset(bx + u * 0.05, base - u * 0.16), Paint()
+        ..color = const Color(0xFFFFD84A)
+        ..strokeWidth = u * 0.025);
+    }
+    for (var i = 0; i < 3; i++) {
+      c.drawLine(
+        Offset(x0 + len * 0.97, top + u * (0.16 + i * 0.05)),
+        Offset(x0 + len * 0.88, top + u * (0.16 + i * 0.05)),
+        Paint()
+          ..color = const Color(0x66000000)
+          ..strokeWidth = u * 0.018,
+      );
+    }
+    c.drawCircle(Offset(x0 + len * 0.985, top + u * 0.09), u * 0.035, Paint()..color = const Color(0xFFFFF6C8));
+    // La cabine ouverte : deux montants et le toit
+    final post = Paint()
+      ..color = const Color(0xFF3A3F49)
+      ..strokeWidth = u * 0.035
+      ..strokeCap = StrokeCap.round;
+    final roofY = top - u * 0.55;
+    c.drawLine(Offset(x0 + len * 0.06, top + u * 0.06), Offset(x0 + len * 0.06, roofY), post);
+    c.drawLine(Offset(x0 + len * 0.5, top + u * 0.02), Offset(x0 + len * 0.44, roofY), post);
+    c.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTRB(x0 - u * 0.03, roofY - u * 0.06, x0 + len * 0.52, roofY + u * 0.01), Radius.circular(u * 0.02)),
+      Paint()..color = const Color(0xFFF2B705),
+    );
+    // Le gyrophare orange qui tourne
+    final blink = (t * 2.2) % 1 < 0.5;
+    final beacon = Offset(x0 + len * 0.24, roofY - u * 0.1);
+    if (blink) c.drawCircle(beacon, u * 0.16, Paint()..color = const Color(0x55FF9A1F));
+    c.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromCenter(center: beacon, width: u * 0.09, height: u * 0.08), Radius.circular(u * 0.03)),
+      Paint()..color = blink ? const Color(0xFFFFB347) : const Color(0xFFD9741A),
+    );
+    // Le volant et le chauffeur assis, gilet orange, casque antibruit
+    final seat = Offset(x0 + len * 0.2, top + u * 0.02);
+    c.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(seat.dx - u * 0.12, seat.dy - u * 0.04, u * 0.22, u * 0.06), Radius.circular(u * 0.02)),
+      Paint()..color = const Color(0xFF23262C),
+    );
+    c.drawLine(seat.translate(-u * 0.1, -u * 0.02), seat.translate(-u * 0.1, -u * 0.26), Paint()
+      ..color = const Color(0xFF23262C)
+      ..strokeWidth = u * 0.05
+      ..strokeCap = StrokeCap.round);
+    final chest = seat.translate(0, -u * 0.04);
+    c.drawPath(
+      Path()
+        ..moveTo(chest.dx - u * 0.07, chest.dy)
+        ..lineTo(chest.dx - u * 0.06, chest.dy - u * 0.24)
+        ..quadraticBezierTo(chest.dx, chest.dy - u * 0.28, chest.dx + u * 0.06, chest.dy - u * 0.24)
+        ..lineTo(chest.dx + u * 0.08, chest.dy)
+        ..close(),
+      Paint()..color = const Color(0xFFFF7A1A),
+    );
+    c.drawLine(chest.translate(-u * 0.06, -u * 0.12), chest.translate(u * 0.07, -u * 0.12), Paint()
+      ..color = const Color(0xFFF4F1C9)
+      ..strokeWidth = u * 0.02);
+    c.drawLine(chest.translate(u * 0.03, -u * 0.2), Offset(x0 + len * 0.44, top - u * 0.08), Paint()
+      ..color = const Color(0xFF5B3B28)
+      ..strokeWidth = u * 0.035
+      ..strokeCap = StrokeCap.round);
+    c.drawLine(Offset(x0 + len * 0.42, top + u * 0.02), Offset(x0 + len * 0.46, top - u * 0.12), Paint()
+      ..color = const Color(0xFF23262C)
+      ..strokeWidth = u * 0.025);
+    final head = chest.translate(u * 0.01, -u * 0.34);
+    c.drawCircle(head, u * 0.075, Paint()..color = const Color(0xFF5B3B28));
+    c.drawArc(Rect.fromCenter(center: head, width: u * 0.17, height: u * 0.17), math.pi * 1.05, math.pi * 0.9, false, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.025
+      ..color = const Color(0xFF23262C));
+    c.drawCircle(head.translate(-u * 0.02, u * 0.01), u * 0.035, Paint()..color = const Color(0xFF23262C));
+    // Les roues : elles tournent quand le tracteur roule
+    for (final wx in [x0 + len * 0.2, x0 + len * 0.8]) {
+      final wc = Offset(wx, base - u * 0.1);
+      c.drawCircle(wc, u * 0.14, Paint()..color = const Color(0xFF16181D));
+      c.drawCircle(wc, u * 0.06, Paint()..color = const Color(0xFFB8C0CC));
+      final a = moving ? t * 9 : 0.0;
+      c.drawLine(wc + Offset(math.cos(a), math.sin(a)) * u * 0.05, wc - Offset(math.cos(a), math.sin(a)) * u * 0.05, Paint()
+        ..color = const Color(0xFF5A606B)
+        ..strokeWidth = u * 0.02);
+    }
+  }
+
   /// Le chariot à bagages sous la soute : les valises montent à l'embarquement, descendent à l'arrivée.
   void _drawBaggageCart(Canvas canvas, Offset at, double u, bool leaving, {Offset? handler}) {
     final bed = Rect.fromLTWH(at.dx - u * 0.9, at.dy - u * 0.3, u * 1.8, u * 0.1);
@@ -4241,14 +4371,36 @@ class ChachaGame extends FlameGame {
         w,
         h,
       );
-      canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(u * 0.04)), Paint()..color = bags[i]);
-      canvas.drawLine(
-        r.topLeft.translate(w * 0.3, 0),
-        r.bottomLeft.translate(w * 0.3, 0),
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(r, Radius.circular(u * 0.04)),
         Paint()
-          ..color = const Color(0x55000000)
-          ..strokeWidth = u * 0.025,
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color.lerp(bags[i], Colors.white, 0.2)!, bags[i], Color.lerp(bags[i], Colors.black, 0.25)!],
+          ).createShader(r),
       );
+      // La poignée sur le dessus, les deux sangles, l'étiquette de bagage
+      canvas.drawArc(
+        Rect.fromCenter(center: r.topCenter, width: w * 0.36, height: u * 0.1),
+        math.pi,
+        math.pi,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.025
+          ..color = const Color(0xFF23262C),
+      );
+      for (final x in [0.25, 0.75]) {
+        canvas.drawLine(
+          Offset(r.left + w * x, r.top),
+          Offset(r.left + w * x, r.bottom),
+          Paint()
+            ..color = const Color(0x55000000)
+            ..strokeWidth = u * 0.02,
+        );
+      }
+      canvas.drawRect(Rect.fromLTWH(r.right - u * 0.08, r.top + u * 0.04, u * 0.05, u * 0.08), Paint()..color = const Color(0xFFF4F1E6));
     }
     canvas.drawRRect(RRect.fromRectAndRadius(bed, Radius.circular(u * 0.03)), Paint()..color = const Color(0xFF4A5261));
     canvas.drawLine(
@@ -4715,16 +4867,55 @@ class ChachaGame extends FlameGame {
           fill(const Color(0xFF55633A)),
         );
       } else {
-        c.drawOval(
-          Rect.fromCenter(center: shoulder.translate(-w * h * 0.13, h * 0.1), width: h * 0.2, height: h * 0.32),
-          fill(const Color(0xFFC9B48A)),
+        // Avant 1985 : le sac de voyage en cuir à l'épaule, avec sa fermeture et ses deux anses.
+        final leather = const [Color(0xFF6B3F22), Color(0xFF3E2A1C), Color(0xFF2C3A4E)][(v ~/ 17) % 3];
+        c.drawLine(
+          shoulder.translate(w * h * 0.03, -h * 0.01),
+          shoulder.translate(-w * h * 0.14, h * 0.2),
+          stroke(Color.lerp(leather, Colors.black, 0.35)!, h * 0.018),
+        );
+        final holdall = Rect.fromCenter(center: shoulder.translate(-w * h * 0.15, h * 0.3), width: h * 0.3, height: h * 0.16);
+        c.drawRRect(
+          RRect.fromRectAndRadius(holdall, Radius.circular(h * 0.06)),
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color.lerp(leather, Colors.white, 0.18)!, leather, Color.lerp(leather, Colors.black, 0.3)!],
+            ).createShader(holdall),
         );
         c.drawLine(
-          shoulder.translate(-w * h * 0.1, -h * 0.04),
-          shoulder.translate(w * h * 0.06, h * 0.02),
-          stroke(const Color(0xFF9C8A62), h * 0.03),
+          holdall.topLeft.translate(h * 0.05, h * 0.025),
+          holdall.topRight.translate(-h * 0.05, h * 0.025),
+          stroke(const Color(0xFFC9A227), h * 0.01),
         );
+        for (final x in [0.3, 0.7]) {
+          c.drawLine(
+            Offset(holdall.left + holdall.width * x, holdall.top + h * 0.03),
+            Offset(holdall.left + holdall.width * x, holdall.bottom - h * 0.02),
+            stroke(Color.lerp(leather, Colors.black, 0.4)!, h * 0.012),
+          );
+        }
       }
+    }
+
+    // L'enfant porte son petit sac à dos de couleur.
+    if (size < 1 && !still) {
+      final kid = const [Color(0xFFE0483E), Color(0xFF2F7FD8), Color(0xFFF2B705), Color(0xFF8E44AD)][(v ~/ 5) % 4];
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: shoulder.translate(-w * h * 0.1, h * 0.13), width: h * 0.16, height: h * 0.24),
+          Radius.circular(h * 0.06),
+        ),
+        fill(kid),
+      );
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: shoulder.translate(-w * h * 0.13, h * 0.19), width: h * 0.08, height: h * 0.08),
+          Radius.circular(h * 0.02),
+        ),
+        fill(Color.lerp(kid, Colors.white, 0.3)!),
+      );
     }
 
     // Les jambes, ou le pagne long
