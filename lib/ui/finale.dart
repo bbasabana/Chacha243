@@ -8,6 +8,7 @@ import '../data/cabin_talk.dart';
 import '../game/chacha_game.dart';
 import '../theme/chacha_colors.dart';
 import 'glass.dart';
+import 'signature.dart';
 
 const _months = [
   'janvier',
@@ -904,7 +905,7 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
   int _cheered = -1;
 
   static const _years = 2027 - 1960;
-  static const _titleAt = 2.5, _presidentAt = 6.4, _messageAt = 12.6, _typing = 34.0, _cheerGap = 1.6;
+  static const _titleAt = 2.5, _presidentAt = 6.4, _pilotAt = 12.6, _messageAt = 18.4, _typing = 34.0, _cheerGap = 1.6;
   static const cheers = [
     'Vive le Congo !',
     'Vive l\'indépendance !',
@@ -921,7 +922,6 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
                 'et de sa jeunesse : bâtir un Congo **dans l\'unité et dans l\'amour**, afin qu\'il soit prospère.\n\n'
                 'Nos divergences politiques et ethniques doivent être bannies, pour que nous développions le Congo ensemble. '
                 '**Nous n\'avons qu\'un seul pays.**\n\n'
-                'Merci au pilote **${pilotName.value ?? 'qui nous a conduits'}**${pilotName.value == null ? '' : ' qui nous a conduits'}. '
                 'Merci à tout le monde. Merci au **Dieu Tout-Puissant** qui nous a protégés.')
             .split('\n\n'))
       _parse(p),
@@ -940,7 +940,8 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
       out.add(at);
       at += l / _typing + _hold;
     }
-    out.add(at);
+    // La dernière page reste : le temps de signer.
+    out.add(at + 4.2);
     return out;
   }();
 
@@ -989,6 +990,14 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
+    int page0(double e) {
+      var p = 0;
+      while (p < _pages.length - 1 && e >= _starts[p + 1]) {
+        p++;
+      }
+      return p;
+    }
+
     if (_bilan) return widget.bilan(context);
     return AnimatedBuilder(
       animation: _clock,
@@ -999,14 +1008,14 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
         final count = (Curves.easeOutCubic.transform(_in(_titleAt, 2.2)) * _years).round();
         final message = _in(_messageAt, 0.5);
         // Le président de la République d'abord ; sa photo passe, puis vient le message du concepteur.
-        final president = _in(_presidentAt, 0.6) * (1 - _in(_messageAt - 0.6, 0.5));
+        final president = _in(_presidentAt, 0.6) * (1 - _in(_pilotAt - 0.6, 0.5));
+        // Puis le pilote qui nous a conduits : la personne qui joue, sous son nom.
+        final pilote = _in(_pilotAt, 0.6) * (1 - _in(_messageAt - 0.6, 0.5));
+        final signe = page0(e) == _pages.length - 1 ? ((e - _starts[_pages.length - 1] - _lengths.last / _typing - 0.3) / 2.4).clamp(0.0, 1.0) : 0.0;
         final cheering = e >= _cheersAt;
         final cheer = cheering ? ((e - _cheersAt) / _cheerGap).floor().clamp(0, cheers.length - 1) : -1;
         final cheerT = cheering ? ((e - _cheersAt) % _cheerGap) / _cheerGap : 0.0;
-        var page = 0;
-        while (page < _pages.length - 1 && e >= _starts[page + 1]) {
-          page++;
-        }
+        final page = page0(e);
         return Stack(
           children: [
             Align(
@@ -1039,6 +1048,16 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
                         scale: title,
                         child: _Title(count: count, compact: compact, birthday: _in(_titleAt + 2.4), spin: e),
                       ),
+                    if (pilote > 0)
+                      Flexible(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Opacity(
+                            opacity: pilote,
+                            child: Transform.scale(scale: 0.86 + 0.14 * Curves.easeOutBack.transform(_in(_pilotAt, 0.7)), child: const _PilotCard()),
+                          ),
+                        ),
+                      ),
                     if (president > 0)
                       Flexible(
                         child: Padding(
@@ -1060,6 +1079,7 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
                               child: _MessageCard(
                                 page: page,
                                 pages: _pages.length,
+                                signe: page == _pages.length - 1 ? signe : null,
                                 child: _typed(_pages[page], ((e - _starts[page]) * _typing).floor(), _lengths[page]),
                               ),
                             ),
@@ -1186,9 +1206,59 @@ class _PresidentCard extends StatelessWidget {
   );
 }
 
-/// La carte blanche du message : signée du concepteur du jeu, avec les pages en points.
+/// Le pilote qui nous a conduits : la photo et le nom de la personne qui joue.
+class _PilotCard extends StatelessWidget {
+  const _PilotCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final nom = pilotName.value?.trim() ?? '', photo = pilotPhoto.value;
+    return GamePanel(
+      padding: const EdgeInsets.fromLTRB(16, 14, 26, 16),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Color(0xFFFFF1A8), Color(0xFFE0A100), Color(0xFFFFD34D)])),
+            child: CircleAvatar(
+              radius: 50,
+              backgroundColor: const Color(0xFF0B2A7E),
+              backgroundImage: photo == null ? null : MemoryImage(photo),
+              child: photo == null ? const Icon(Icons.person_rounded, color: Colors.white, size: 58) : null,
+            ),
+          ),
+          const SizedBox(width: 18),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('LE PILOTE QUI NOUS A CONDUITS', style: TextStyle(color: Color(0xFFFFD34D), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+                const SizedBox(height: 6),
+                Text(
+                  nom.isEmpty ? 'PiloPilo' : nom,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 28, height: 1.1, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 6),
+                const Text('De 1960 à 2027, merci commandant.', style: TextStyle(color: Colors.white, fontSize: 14, height: 1.3, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// La carte blanche du message au pays, avec les pages en points, et la signature à la fin.
 class _MessageCard extends StatelessWidget {
-  const _MessageCard({required this.page, required this.pages, required this.child});
+  const _MessageCard({required this.page, required this.pages, required this.child, this.signe});
+
+  /// Où en est la signature, sur la dernière page.
+  final double? signe;
 
   final int page, pages;
   final Widget child;
@@ -1221,29 +1291,9 @@ class _MessageCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'BBasabana',
-                      style: TextStyle(
-                        color: Color(0xFF14233F),
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w900,
-                        shadows: [],
-                      ),
-                    ),
-                    Text(
-                      'CONCEPTEUR DE CHACHA 243',
-                      style: TextStyle(
-                        color: Color(0xFF1748C2),
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.2,
-                        shadows: [],
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'MESSAGE POUR LE CONGO',
+                  style: TextStyle(color: Color(0xFF1748C2), fontSize: 12.5, fontWeight: FontWeight.w900, letterSpacing: 1.2, shadows: []),
                 ),
               ),
               // Les pages du message : la page en cours s'allonge.
@@ -1272,6 +1322,7 @@ class _MessageCard extends StatelessWidget {
             ),
             child: KeyedSubtree(key: ValueKey(page), child: child),
           ),
+          if (signe case final k?) Align(alignment: Alignment.centerRight, child: Signature(trace: k)),
         ],
       ),
     );

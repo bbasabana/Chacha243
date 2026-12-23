@@ -31,9 +31,12 @@ class Decor3D {
     'cadeau',
     'bidon',
   ];
-  static const _guerre = ['helico', 'rotor', 'rotor_queue', 'chasseur'];
+  static const _guerre = ['helico', 'rotor', 'rotor_queue', 'chasseur', 'mirage', 'mig21', 'su25', 'magister', 'missile2'];
   static const _sol = [
     'aerogare',
+    'aero_bukavu', 'aero_goma', 'aero_kisangani', 'aero_mbujimayi', 'aero_kananga', 'aero_mbandaka', 'aero_kolwezi', 'aero_matadi',
+    'aero_bunia', 'aero_kalemie', 'aero_kindu', 'aero_gemena', 'aero_kikwit', 'aero_likasi',
+    'bat_bureaux', 'bat_regie', 'bat_hangar', 'bat_fret', 'bat_caserne',
     'tour',
     'drapeau',
     'palmier',
@@ -865,7 +868,14 @@ extension Vol3D on ChachaGame {
     final etoffe = d.peinture('drapeau-${style.name}', 120, 80, (c) {
       FlagPainter.paintFlag(c, const Rect.fromLTWH(0, 0, 120, 80), style);
     });
-    objet(_airport?.city == 'Lubumbashi' ? 'luano' : 'aerogare', xa, -178 * me, large: 90, affiche: fronton);
+    // Chaque ville a son aéroport à elle : Kavumu, Goma, Bangoka… Kinshasa garde le sien.
+    objet(_aerogares[_airport?.city] ?? 'aerogare', xa, -178 * me, large: 90, affiche: fronton);
+    // Autour, le monde de l'aéroport : les bureaux, le hangar, le fret, les pompiers, jamais dans le même ordre.
+    final ordre = (_airport?.city.codeUnits.fold(0, (a, b) => a + b) ?? 0);
+    const autour = ['bat_bureaux', 'bat_regie', 'bat_hangar', 'bat_fret', 'bat_caserne'];
+    for (final (k, (x, z)) in const [(-104.0, -182.0), (-158.0, -190.0), (-214.0, -180.0), (166.0, -186.0), (218.0, -194.0), (272.0, -182.0), (-80.0, -236.0), (52.0, -240.0)].indexed) {
+      objet(autour[(k + ordre) % 5], xa + x * me, z * me, large: 28);
+    }
     objet('tour', xa + 118 * me, -188 * me, large: 10);
     _enseigne3D(d, xa, sol + 22 * me, -150 * me, fond);
     for (var k = 0; k < 7; k++) {
@@ -1064,12 +1074,13 @@ extension Vol3D on ChachaGame {
           ..strokeWidth = 2
           ..color = const Color(0xFF0B2A7E),
       );
-      final tp = TextPainter(
+      // Un nom long se fait plus petit : l'enseigne tient toujours sur une ligne, puis la ville dessous.
+      TextPainter texte(double taille) => TextPainter(
         text: TextSpan(
           children: [
             TextSpan(
               text: 'Bienvenue à l\'aéroport de $nom\n',
-              style: const TextStyle(color: Color(0xFF0B2A7E), fontSize: 17, fontWeight: FontWeight.w900),
+              style: TextStyle(color: const Color(0xFF0B2A7E), fontSize: taille, fontWeight: FontWeight.w900),
             ),
             TextSpan(
               text: ville.toUpperCase(),
@@ -1084,7 +1095,11 @@ extension Vol3D on ChachaGame {
         ),
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: 292);
+      )..layout();
+      var tp = texte(17);
+      for (var k = 16.5; tp.width > 282 && k > 8; k -= 0.5) {
+        tp = texte(k);
+      }
       tp.paint(c, Offset(150 - tp.width / 2, 24 - tp.height / 2));
     });
     if (image == null) return;
@@ -1353,18 +1368,25 @@ extension Vol3D on ChachaGame {
 
   void _chasse3D(Decor3D d, List<Panneau> lueurs, List<Panneau> nuees) {
     final m = d.m;
+    _bataille3D(lueurs, nuees);
     for (final j in _jets) {
       if (j.wait > 0 || j.warn > 0) continue;
       final y = _h - j.y;
       // Celui qui s'éloigne part vraiment dans la profondeur du ciel.
       final loin = j.gone > 0 && !j.leaving ? Curves.easeIn.transform(j.gone) : 0.0;
       if (j.missile) {
-        final l = _jetLength * 0.5, a = math.atan2(j.drift, j.speed);
+        final l = _jetLength * (j.guide ? 0.62 : j.roquette ? 0.30 : 0.5), a = math.atan2(j.drift + (j.guide ? j.vy : 0), j.speed);
         final place = vm.Matrix4.translation(vm.Vector3(j.x, y, 0))
           ..rotateZ(a)
           ..rotateX(t * 3)
           ..scaleByVector3(vm.Vector3.all(l));
-        m.dessine(m.modeleOuNull('missile')!['corps'], place);
+        if (j.guide) {
+          d.pose('missile2', place);
+          // L'œil rouge du guidage clignote : ce missile-là te suit.
+          if ((t * 5) % 1 < 0.5) lueurs.add(Panneau(j.x - l * 0.6 * math.cos(a), y - l * 0.6 * math.sin(a), 4, l * 0.5, l * 0.5, r: 1, g: 0.1, b: 0.08, a: 0.95, mode: 1));
+        } else {
+          m.dessine(m.modeleOuNull('missile')!['corps'], place);
+        }
         final cx = math.cos(a), sy = math.sin(a);
         for (var i = 0; i < 11; i++) {
           final k = i / 10,
@@ -1458,7 +1480,7 @@ extension Vol3D on ChachaGame {
         ..rotateZ(-penche)
         ..rotateX((j.leaving ? -0.75 * math.min(1, j.leaveT * 1.6) : 0.0) + (j.vy / _h) * 1.2)
         ..scaleByVector3(vm.Vector3.all(k));
-      d.pose('chasseur', place, voile: 1 - loin, teinte: j.part ? vm.Vector3(0.45, 0.72, 1.25) : null);
+      d.pose(j.modele, place, voile: 1 - loin, teinte: j.part ? vm.Vector3(0.45, 0.72, 1.25) : null);
       final q = place.transform3(vm.Vector3(-10.9, 0.55, 0)), f = 0.85 + 0.15 * math.sin(t * 60 + j.y);
       final plein = j.leaving ? 1.6 : 1.0;
       lueurs
@@ -1491,6 +1513,57 @@ extension Vol3D on ChachaGame {
             mode: 1,
           ),
         );
+    }
+  }
+
+  static const _aerogares = {
+    'Lubumbashi': 'luano', 'Bukavu': 'aero_bukavu', 'Goma': 'aero_goma', 'Kisangani': 'aero_kisangani', 'Mbuji-Mayi': 'aero_mbujimayi',
+    'Kananga': 'aero_kananga', 'Mbandaka': 'aero_mbandaka', 'Kolwezi': 'aero_kolwezi', 'Matadi': 'aero_matadi', 'Bunia': 'aero_bunia',
+    'Kalemie': 'aero_kalemie', 'Kindu': 'aero_kindu', 'Gemena': 'aero_gemena', 'Kikwit': 'aero_kikwit', 'Likasi': 'aero_likasi',
+  };
+
+  /// La bataille autour de l'avion : la défense aérienne tire du sol, les obus éclatent, l'horizon brûle.
+  void _bataille3D(List<Panneau> lueurs, List<Panneau> nuees) {
+    if (_zone == null || _finaleT >= 0) return;
+    final u = _unit, force = _waveActive ? 1.0 : 0.35, k0 = _zoneFade;
+    // Les balles traçantes, par rafales, du sol vers le ciel.
+    for (var i = 0; i < 4; i++) {
+      final cycle = t * 0.55 + i * 0.27, n = cycle.floor(), q = cycle - n, x0 = _w * _hasard(n * 3.7 + i * 11.3) * 1.2;
+      if (_hasard(n * 1.9 + i * 5.7) > 0.35 + 0.6 * force) continue;
+      final a = 1.15 + 0.75 * _hasard(n * 7.7 + i), z = -_h * (0.6 + 1.4 * _hasard(n + i * 2.2));
+      for (var b = 0; b < 7; b++) {
+        final p = q * 1.9 - b * 0.075;
+        if (p < 0 || p > 1) continue;
+        lueurs.add(
+          Panneau(x0 + math.cos(a) * p * _h * 2.2, -_h * 0.4 + math.sin(a) * p * _h * 2.2, z, 26 * u, 3.4 * u, r: 1, g: 0.72, b: 0.25, a: 0.95 * k0, e0: 0.6, mode: 1, tourne: a),
+        );
+      }
+    }
+    // Les obus qui éclatent loin derrière : un éclair, puis une boule de fumée noire qui se défait.
+    for (var i = 0; i < 5; i++) {
+      final cycle = t * 0.42 + i * 0.2, n = cycle.floor(), q = cycle - n;
+      if (_hasard(n * 2.3 + i * 9.1) > 0.30 + 0.65 * force) continue;
+      final z = -_h * (0.9 + 1.6 * _hasard(n * 4.1 + i)), ouvre = 1 - z / (_h * 3);
+      final x = _w * (0.5 + (_hasard(n * 5.9 + i * 3) - 0.5) * ouvre) - q * 60 * u, y = _h * (0.5 + (_hasard(n * 8.3 + i * 7) - 0.45) * 0.8 * ouvre);
+      if (q < 0.14) {
+        final f = 1 - q / 0.14;
+        lueurs
+          ..add(Panneau(x, y, z + 2, 170 * u * (1.2 - f * 0.5), 150 * u * (1.2 - f * 0.5), r: 1, g: 0.55, b: 0.18, a: 0.9 * f * k0, mode: 1))
+          ..add(Panneau(x, y, z + 3, 60 * u, 60 * u, r: 1, g: 0.95, b: 0.75, a: f * k0, mode: 1));
+      }
+      final r = (26 + 52 * math.sqrt(q)) * u;
+      for (var b = 0; b < 4; b++) {
+        final a = b * 1.7 + n;
+        final (u0, v0) = _case((n + b * 3) % 8);
+        nuees.add(
+          Panneau(x + math.cos(a) * r * 0.4, y + math.sin(a) * r * 0.35, z, r * 2.1, r * 1.5, u0: u0, v0: v0, u1: u0 + 0.5, v1: v0 + 0.25, r: 0.20, g: 0.19, b: 0.20, a: 0.85 * (1 - q) * k0, e0: 0.7, tourne: a * 0.4),
+        );
+      }
+    }
+    // Les incendies à l'horizon.
+    for (var i = 0; i < 5; i++) {
+      final pas = _w * 0.9, x = ((i * pas - worldX * 0.10) % (pas * 5)) - pas, f = 0.8 + 0.2 * math.sin(t * 9 + i * 2);
+      lueurs.add(Panneau(x, _h * 0.20, -_h * 3, 300 * u * f, 90 * u * f, r: 1, g: 0.36, b: 0.08, a: 0.5 * k0, mode: 1));
     }
   }
 

@@ -720,7 +720,8 @@ extension Lieux3D on ChachaGame {
     final sortie = pied + (people * 1.0 + 2.2) * gap, zb = z - 3.0 * me, ech = me * 0.95;
     final vient = leaving ? 0.0 : 1 - Curves.easeOutCubic.transform((bk / 0.16).clamp(0.0, 1.0));
     final repart = leaving ? _lisse01(apres / 4) : ((bk - 0.78) / 0.22).clamp(0.0, 1.0) * 0.55 + apres / 4.5 * 0.45;
-    if (repart < 1) {
+    // À l'escale où l'on descend, le bus ne vient pas : chacun marche jusqu'à l'aérogare.
+    if (repart < 1 && !leaving) {
       final a = math.pi * _lisse01(repart / 0.45), rayon = 7.5 * me, file = math.max(0.0, repart - 0.45) / 0.55;
       final x = sortie + vient * _w * 1.3 - rayon * math.sin(a) * 0.6 + file * file * _w * 1.2 - dx, zx = zb - rayon * (1 - math.cos(a)) / 2;
       final place = vm.Matrix4.translation(vm.Vector3(x, sol, zx))
@@ -740,7 +741,7 @@ extension Lieux3D on ChachaGame {
     _gens3D(d, 'agent', (t % 2.4) < 1.2 ? 'signe' : 'd', pied + 0.2 * me, sol, z + 1.2 * me, me, cap: 0.4);
 
     // Le chemin de chacun, à l'envers depuis son siège : l'entrée, l'escalier, la piste, la porte du bus.
-    final entree = 2.6 * me, marche = haut * course * 1.15, piste = sortie - pied, descend = 2.4 * me;
+    final entree = 2.6 * me, marche = haut * course * 1.15, piste = sortie - pied, descend = leaving ? 20 * me : 2.4 * me;
     final total = entree + marche + piste + descend, travel = total + (people - 1) * gap;
     final k = leaving ? 1 - ((bk - 0.04) / 0.90).clamp(0.0, 1.0) : ((bk - 0.14) / 0.84).clamp(0.0, 1.0);
     for (var i = 0; i < people; i++) {
@@ -766,8 +767,8 @@ extension Lieux3D on ChachaGame {
       } else {
         final q = (e - entree - marche - piste) / descend;
         x = sortie;
-        zq = z - 3.0 * me * q;
-        y = sol + (q > 0.45 ? 0.36 * me : 0);
+        zq = z - (leaving ? 20 : 3.0) * me * q;
+        y = sol + (!leaving && q > 0.45 ? 0.36 * me : 0);
         cap = leaving ? math.pi / 2 : -math.pi / 2;
       }
       final auSol = e >= entree + marche;

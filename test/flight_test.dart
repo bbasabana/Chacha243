@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'package:chacha243/data/cabin_talk.dart';
 import 'package:chacha243/data/archive.dart';
 import 'package:chacha243/data/eras.dart';
 import 'package:chacha243/data/aircraft_types.dart';
@@ -51,7 +52,12 @@ void main() {
     expect(g.phase, FlightPhase.ready, reason: 'on attend la fin de l\'embarquement');
     expect(g.passengers, greaterThan(0));
     // Le bus arrive, les passagers montent l'escalier : l'embarquement dure treize secondes.
-    for (var i = 0; i < 840; i++) {
+    for (var i = 0; i < 720; i++) {
+      g.update(1 / 60);
+    }
+    expect(g.passengers, (g.type.seats * 0.55).round(), reason: 'tout le monde est monté');
+    expect(g.phase, FlightPhase.ready, reason: 'le bus et l\'escalier ne sont pas encore partis');
+    for (var i = 0; i < 480; i++) {
       g.update(1 / 60);
     }
     expect(g.phase, isNot(FlightPhase.ready));
@@ -427,8 +433,10 @@ void main() {
       final attack = g.zoneHud.value?.active ?? false;
       // Seule l'alerte du kit d'entretien reste : sans elle, l'avion tombe sans prévenir.
       final alert = g.banner.value?.title.startsWith('Kit') ?? false;
+      // Les cris des passagers quand un missile touche l'avion font partie du combat.
+      final cri = missileTalks.contains(g.cabinCamera.value?.line);
       if (attack &&
-          ((g.banner.value != null && !alert) || g.cabinCamera.value != null || (g.card.value?.event.war ?? false))) {
+          ((g.banner.value != null && !alert) || (g.cabinCamera.value != null && !cri) || (g.card.value?.event.war ?? false))) {
         noise++;
         noisy.add('${g.banner.value?.title}|${g.cabinCamera.value != null}|${g.card.value?.event.title}');
       }
@@ -991,8 +999,10 @@ void main() {
     final g = await start(year: 1970.0, autopilot: true);
     g.passengers = 80;
     var meals = 0, drinks = 0;
-    g.meal.addListener(() => g.meal.value != null ? meals++ : null);
+    CabinMode? avant;
     g.cabin.addListener(() {
+      if (g.cabin.value?.mode == CabinMode.serving && avant != CabinMode.serving) meals++;
+      avant = g.cabin.value?.mode;
       if (g.cabin.value?.title.endsWith(' servis') ?? false) drinks++;
     });
     for (var i = 0; i < 60 * 60 * 30 && g.year < 1979; i++) {
@@ -1006,41 +1016,67 @@ void main() {
     // ignore: avoid_print
     print('repas $meals, eau et café $drinks, en ${g.year.toStringAsFixed(2)}');
     expect(g.year, greaterThanOrEqualTo(1979));
-    expect(meals, greaterThanOrEqualTo(1));
+    expect(meals, 1, reason: 'on sert une seule fois dans les années 70');
+    expect(g.meal.value, isNull, reason: 'plus de menu à remplir');
     expect(drinks, greaterThanOrEqualTo(1));
   });
 
-  test('dès le deuxième repas, « Boko lia te » ferme le menu : personne ne mange aujourd\'hui', () async {
-    final g = await start(year: 1970.0, autopilot: true)
-      ..showcase = 'repas';
-    g.passengers = 80;
-    final offers = <MealOffer>[];
-    final said = <String>[];
-    g.meal.addListener(() {
-      final m = g.meal.value;
-      if (m == null) return;
-      offers.add(m);
-      if (m.canRefuse) {
-        g.refuseMeal();
-      } else {
-        g.serveMeal('Fufu', 'Poisson grillé');
-      }
+  test('le voyage entier va de 1960 au 30 juin 2027, sans jamais rester bloqué', () async {
+    final g = await start(autopilot: true);
+    final repas = <int>[], questions = <String>{};
+    CabinMode? avant;
+    var annee = 0.0, immobile = 0, attente = 0, images = 0;
+    g.cabin.addListener(() {
+      final m = g.cabin.value?.mode;
+      if (m == CabinMode.serving && avant != CabinMode.serving) repas.add(g.year.floor());
+      avant = m;
     });
-    g.radio.addListener(() => g.radio.value != null ? said.add(g.radio.value!.lingala) : null);
-    for (var i = 0; i < 60 * 60 * 15 && offers.length < 3; i++) {
+    g.boost = true;
+    for (; images < 60 * 60 * 240 && g.phase != FlightPhase.finished; images++) {
       g.lives = 5;
       g.condition = 100;
+      g.fuel = 100;
       g.update(1 / 60);
       if (g.cabin.value?.mode == CabinMode.beltsAsk) g.fastenBelts();
+      if (g.quiz.value case final q?) {
+        questions.add(q.question);
+        g.answerQuiz(q.answer);
+      }
+      if (g.phase == FlightPhase.crashed) break;
+      if (g.year > annee + 0.0005) {
+        annee = g.year;
+        attente = 0;
+      } else {
+        immobile = math.max(immobile, ++attente);
+      }
     }
-    for (var i = 0; i < 60 * 20; i++) {
+    // ignore: avoid_print
+    print('VOYAGE ${g.phase.name} ${g.year.toStringAsFixed(2)} en ${images ~/ 3600} min · arrêt le plus long ${immobile ~/ 60} s · repas $repas · questions ${questions.length} · justes ${g.quizRight}/${g.quizAsked}');
+    expect(g.year, greaterThanOrEqualTo(2027.4), reason: '${g.phase} ${g.failWhy}');
+    expect(immobile, lessThan(60 * 180));
+    expect(repas.length, lessThanOrEqualTo(3), reason: '$repas');
+    expect(questions.length, greaterThan(5));
+    expect(g.quizRight, g.quizAsked);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('dans les années 80, on sert une seule fois', () async {
+    final g = await start(year: 1983.2, autopilot: true);
+    g.passengers = 80;
+    final repas = <double>[];
+    CabinMode? avant;
+    g.cabin.addListener(() {
+      final m = g.cabin.value?.mode;
+      if (m == CabinMode.serving && avant != CabinMode.serving) repas.add(g.year);
+      avant = m;
+    });
+    for (var i = 0; i < 60 * 60 * 30 && g.year < 1992; i++) {
       g.lives = 5;
+      g.condition = 100;
+      if (g.passengers < 40) g.passengers = 80;
       g.update(1 / 60);
     }
-    expect(offers.length, greaterThanOrEqualTo(2));
-    expect(offers.first.canRefuse, isFalse, reason: 'le premier repas est toujours servi');
-    expect(offers[1].canRefuse, isTrue);
-    expect(said, contains(Lingala.bokoliate));
+    expect(repas, hasLength(1), reason: '$repas');
+    expect(repas.single, inInclusiveRange(1984, 1990));
   });
 
   test('2001 : la mort de Mzee passe avant le médaillon de Joseph Kabila, et le procès de 2003 suit', () async {
@@ -1199,7 +1235,7 @@ void main() {
       if (g.phase == FlightPhase.crashed) break;
       sawScene = g.onBoulevard;
     }
-    expect(sawScene, isTrue, reason: 'la descente de 1990 se joue aussi en duel (${g.phase} ${g.year})');
+    expect(sawScene, isTrue, reason: 'la descente de 1990 se joue aussi en duel (${g.phase} ${g.year} ${g.failWhy} kérosène ${g.fuel.round()} état ${g.condition.round()})');
     expect(meals, 0);
     expect(missions, 0);
   });
@@ -1505,9 +1541,13 @@ void main() {
   test('en 1963, après les sécessions, la descente arrive une seule fois ; le pilote automatique la saute', () async {
     final g = await start(year: 1963.42);
     var seen = 0, was = false;
-    for (var i = 0; i < 60 * 110; i++) {
+    for (var i = 0; i < 60 * 150; i++) {
       // Personne ne pilote : le réservoir reste plein, pour que rien d'autre n'arrête le vol.
       g.fuel = 100;
+      g.lives = 5;
+      g.condition = 100;
+      g.planeY = math.min(g.planeY, 250);
+      if (g.quiz.value case final q?) g.answerQuiz(q.answer);
       g.update(1 / 60);
       if (g.onBoulevard && !was) seen++;
       was = g.onBoulevard;

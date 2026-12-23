@@ -372,7 +372,8 @@ class StagePause {
 class CabinCameraShot {
   const CabinCameraShot(this.line, this.seat);
 
-  final TalkLine line;
+  /// Sans réplique : on regarde seulement les passagers dans les secousses.
+  final TalkLine? line;
   final int seat;
 }
 
@@ -501,7 +502,19 @@ class _Jet {
     this.shots = 0,
     this.stopX = 0,
     this.aimed = false,
+    this.guide = false,
+    this.roquette = false,
+    this.modele = 'chasseur',
   });
+
+  /// Un missile guidé : il corrige sa route vers toi, puis perd ta trace quand il est tout près.
+  final bool guide;
+
+  /// Une roquette : petite, elle vient par salves de trois.
+  final bool roquette;
+
+  /// Le type de l'avion de chasse : le Fouga Magister des années 60, le Mirage, le MiG-21, le Su-25…
+  final String modele;
 
   /// Un missile tiré par un chasseur qui vole avec toi : il avance à sa seule vitesse, on a le temps de l'esquiver.
   final bool aimed;
@@ -1156,6 +1169,9 @@ class ChachaGame extends FlameGame {
   double _boardZoom = 0, _escaleZoom = 0;
   bool get boarding => _boardT >= 0 && phase == FlightPhase.ready;
   double _boardT = -1, _boardK = -1;
+
+  /// Le moment où le bus et l'escalier sont partis : avant, pas de décollage.
+  double _pisteLibre = -1e9;
   int _boardTarget = 0, _boardCount = 0;
 
   // La caméra de la cabine : une conversation à la fois, à la place de tout autre message.
@@ -1627,9 +1643,9 @@ class ChachaGame extends FlameGame {
       case 'atterrir':
         _clearStage();
         requestLanding();
-      case 'luano':
+      case 'luano' || 'bukavu' || 'goma' || 'kisangani' || 'kananga':
         _clearStage();
-        _airport = airports[1];
+        _airport = airports.firstWhere((a) => a.city.toLowerCase() == showcase, orElse: () => airports[1]);
         _startApproach();
         _descente = 0;
         flightCam.value = null;
@@ -2119,7 +2135,11 @@ class ChachaGame extends FlameGame {
 
   /// Le temps de lire une fiche : environ quatre mots par seconde, jamais moins de 6 secondes, au plus 13.
   /// Une image et un nom : on la voit sans quitter l'avion des yeux.
-  double _readTime(HistoryEvent e) => (e.text.split(' ').length / 3.6 + 2.5).clamp(7.0, 16.0).toDouble();
+  /// Le temps de regarder la photo et de lire sans se presser ; en duel, le rythme reste rapide.
+  double _readTime(HistoryEvent e) {
+    final mots = e.text.split(' ').length;
+    return _duel ? (mots / 3.6 + 2.5).clamp(7.0, 16.0).toDouble() : (mots / 2.8 + 4).clamp(10.0, 22.0).toDouble();
+  }
 
   void _loseLife([String why = 'Touché en vol']) {
     if (invulnerable > 0 || phase != FlightPhase.cruising || _finaleT >= 0) return;
@@ -2403,6 +2423,11 @@ class ChachaGame extends FlameGame {
             _refuelSaid = true;
             _say('Tour de ${_airport?.cityAt(year) ?? 'contrôle'}', Lingala.zelaMoke, 'Les passagers montent à bord.');
           }
+        } else if (boost && t < _pisteLibre) {
+          if (!_refuelSaid) {
+            _refuelSaid = true;
+            _say('Tour de ${_airport?.cityAt(year) ?? 'contrôle'}', Lingala.zelaMoke, 'Le bus quitte la piste.');
+          }
         } else if (boost && _truckT >= 0) {
           if (!_refuelSaid) {
             _refuelSaid = true;
@@ -2506,6 +2531,7 @@ class ChachaGame extends FlameGame {
     }
 
     _runStage(dt);
+    _montreSecousse();
     _hudTimer -= dt;
     if (_hudTimer <= 0) {
       // Le tableau de bord se met à jour 5 fois par seconde : assez pour l'œil, bien moins de travail.
@@ -2688,6 +2714,8 @@ class ChachaGame extends FlameGame {
           _calendarBoost *
           _storyPace *
           _gapBoost *
+          // Une fiche est à l'écran : le calendrier ralentit, on a le temps de voir la photo et de lire.
+          (card.value != null && !_duel ? 0.45 : 1) *
           (_indep == 1 || _maintT >= 0 || scene >= 0 || _bonusT >= 0
               ? 0
               : (_nextZone == 0 ? (_katangaWaiting ? 0.06 : 1) : (_airT < 14 ? 0.06 : 1)));
@@ -2823,7 +2851,10 @@ class ChachaGame extends FlameGame {
       quizNow = false;
       _askQuiz();
     }
-    if (calm && t >= _nextCongo && _bonusT < 0 && _skyFree && !_eventSoon && !_boulevardSoon && !_offerPending && year >= 1961 && year < 2026.5 && !_offRecord) {
+    // Les questions sur le Congo : quand le ciel est libre. Si elles attendent depuis longtemps, elles passent
+    // devant les petites paroles de la cabine, mais jamais devant une fiche d'histoire ou un message urgent.
+    final place = calm || t > _nextCongo + 25 && _onStage == null && cabin.value == null && !_cues.any((c) => c.story != null || c.urgent) && t >= _pauseClosedAt + 6;
+    if (place && t >= _nextCongo && _bonusT < 0 && _skyFree && !_boulevardSoon && !_offerPending && year >= 1961 && year < 2026.5 && !_duel) {
       _askCongo();
     }
     // Le kit attend que la fiche d'histoire soit lue : on n'apprend pas en esquivant.
@@ -6120,6 +6151,9 @@ class ChachaGame extends FlameGame {
     passengers = (_boardTarget * _boardK).round();
     if (_boardK >= 1) {
       _boardT = _boardK = -1;
+      // Tout le monde est monté : le bus et l'escalier s'en vont, l'équipage range les sacs, et seulement après on décolle.
+      _pisteLibre = t + 6.5;
+      _say('Chef de cabine', 'Portes fermées, sacs rangés.', 'Le bus s\'éloigne : on attend que la piste soit libre.');
       passengers = _boardTarget;
       _pushHud();
     }
@@ -6151,7 +6185,7 @@ class ChachaGame extends FlameGame {
   static const _pauseLeadTime = 0.8, _resumeTime = 0.9;
 
   /// Le temps d'un hommage, de la photo au texte.
-  static const tributeSeconds = 13.0;
+  static const tributeSeconds = 20.0;
   StagePause? _pauseComing;
   double _pauseLead = 0, _resumeT = _resumeTime;
 
@@ -6191,6 +6225,35 @@ class ChachaGame extends FlameGame {
 
   /// Le numéro de l'étape : le Katanga est la première, le Sud-Kasaï la deuxième.
   int _stageNumber(WarZone z) => warZones.indexOf(z) + (z == warZones.first ? 1 : 2);
+
+  /// Quand l'avion est secoué, la caméra montre les gens à l'intérieur, puis se referme avec le calme.
+  /// Jamais en plein combat, ni par-dessus un message : l'écran reste au pilote.
+  void _montreSecousse() {
+    final libre =
+        !_waveActive &&
+        year >= 1961 &&
+        _camTalk == null &&
+        banner.value == null &&
+        radio.value == null &&
+        card.value == null &&
+        turningPoint.value == null &&
+        cabin.value == null &&
+        quiz.value == null &&
+        stagePause.value == null;
+    final secoue = phase == FlightPhase.cruising && _finaleT < 0 && passengers > 0 && (_turbulence > 0 || shake > 0.35);
+    if (secoue) _calmeCabine = t + 2.6;
+    if (secoue && libre && !_camClosed && cabinCamera.value == null && t >= _prochaineSecousse) {
+      _secousseVue = true;
+      _prochaineSecousse = t + 25;
+      cabinCamera.value = CabinCameraShot(null, _decor.nextInt(12));
+    } else if (_secousseVue && (t > _calmeCabine || !libre)) {
+      _secousseVue = false;
+      if (_camTalk == null) cabinCamera.value = null;
+    }
+  }
+
+  bool _secousseVue = false;
+  double _calmeCabine = 0, _prochaineSecousse = 0;
 
   /// Range la caméra de la cabine jusqu'à la fin du vol.
   void closeCabinCamera() {
@@ -7637,7 +7700,8 @@ class ChachaGame extends FlameGame {
         !duel &&
         !_katangaWaiting &&
         t >= _nextMeal &&
-        year >= _mealYear &&
+        _mealTime >= 0 &&
+        _mealTime != _mealServed &&
         !_crowdedYears &&
         _turbulence <= 0 &&
         cabin.value == null &&
@@ -7653,9 +7717,9 @@ class ChachaGame extends FlameGame {
     }
   }
 
-  /// De 2025 à la fin du voyage, les fiches se suivent de près : plus de repas ni de tournée de boissons.
+  /// En 2025 et à la fin du voyage, les fiches se suivent de près : pas de repas.
   /// Des guerres du Shaba à 1983 non plus : le pays est en guerre, puis en crise ; on ne mange pas.
-  bool get _crowdedYears => year >= 2025 || (year >= 1977 && year < 1983);
+  bool get _crowdedYears => (year >= 2025 && year < 2026) || year >= 2026.45 || (year >= 1977 && year < 1983);
 
   /// La tour annonce des turbulences : le pilote doit allumer le signal des ceintures.
   void _askBelts(String why, {bool first = false}) {
@@ -7888,12 +7952,6 @@ class ChachaGame extends FlameGame {
     _pushHud();
   }
 
-  /// Le nombre de repas proposés depuis le début du vol.
-  int _mealsOffered = 0;
-
-  /// Le prochain repas ne vient pas avant cette année : un vrai repas au début, une collation des années plus tard.
-  double _mealYear = 1961.5;
-
   /// Le chariot change à chaque repas : d'autres plats, dans un autre ordre ;
   /// parfois il y a de tout, parfois on n'a que quelques plats.
   static final _menuRng = math.Random();
@@ -7918,30 +7976,20 @@ class ChachaGame extends FlameGame {
     }
   }
 
+  /// Les époques où l'on sert à bord : une fois dans les années 70, une fois dans les années 80, une fois en 2026.
+  static const _mealTimes = [(1971.0, 1977.0), (1984.0, 1990.0), (2026.0, 2026.45)];
+  int get _mealTime => _mealTimes.indexWhere((e) => year >= e.$1 && year < e.$2);
+
+  /// L'époque du dernier repas servi : on ne sert jamais deux fois dans la même.
+  int _mealServed = -1;
+
   void _offerMeal() {
-    _nextMeal = t + 220 + _rng.nextDouble() * 80;
-    _mealYear = year + 15;
-    // Déjà mangé une fois : la deuxième fois, une collation sucrée, servie sans rien demander au pilote.
-    if (_mealsOffered >= 1 && showcase != 'repas') {
-      _mealsOffered++;
-      _serveSnack(quiet: true);
-      return;
-    }
-    _cue(
-      () {
-        _mealWait = 0;
-        meal.value = MealOffer(
-          passengers,
-          canRefuse: ++_mealsOffered >= 2,
-          number: _mealsOffered,
-          food: _mealMenu(),
-        );
-        _pushHud();
-      },
-      0,
-      hold: true,
-      done: () => meal.value == null,
-    );
+    _mealServed = _mealTime;
+    _nextMeal = t + 60;
+    final food = _mealMenu();
+    final base = food.firstWhere(mealBases.contains), dish = food.firstWhere(mealDishes.contains);
+    // Pas de menu à remplir : la caméra montre l'intérieur, l'hôtesse passe avec son chariot.
+    _cue(() => serveMeal(base, dish), 0, hold: true, done: () => cabin.value == null);
   }
 
   /// Le pilote choisit le plat du jour, le même pour tout le monde. Puis le chariot passe dans l'allée.
@@ -8131,9 +8179,9 @@ class ChachaGame extends FlameGame {
     if (bank.isEmpty) return false;
     // D'abord les plus proches de l'année qu'on vit.
     bank.sort((a, b) => b.from.compareTo(a.from));
-    final q = bank[_rng.nextInt(math.min(4, bank.length))];
+    final q = bank[_rng.nextInt(math.min(8, bank.length))];
     _askedQuiz.add(q.question);
-    _nextCongo = t + 95;
+    _nextCongo = t + 70;
     _nextQuiz = math.max(_nextQuiz, t + 40);
     final options = [...q.options]..shuffle(_rng);
     _postQuiz(
@@ -8209,11 +8257,16 @@ class ChachaGame extends FlameGame {
     _cues.insert(0, say);
   }
 
+  /// Les questions du vol : combien posées, combien réussies. Le bilan félicite celui qui répond bien, même tombé.
+  int quizAsked = 0, quizRight = 0;
+
   void answerQuiz(int i) {
     final q = quiz.value;
     if (q == null) return;
     quiz.value = null;
+    quizAsked++;
     if (i == q.answer) {
+      quizRight++;
       _addFuel(55);
       score += 150;
       _earn(quizMoney, 'bonne réponse');
@@ -8472,7 +8525,8 @@ class ChachaGame extends FlameGame {
           _cues.any((c) => historyEvents.any((e) => e.war && e.year == c.story && z.contains(e.year)));
       if (reading) _justRead = true;
       final busy = reading || _onStage != null || cabin.value != null;
-      if (busy && (_waveHold += dt) < (reading ? 40 : 10)) return;
+      // Un dialogue commencé dans la cabine va jusqu'au bout : les avions attendent qu'il soit fini.
+      if (busy && (_waveHold += dt) < (reading || _camTalk != null ? 40 : 10)) return;
       _waveHold = 0;
       // Chaque vague a son moment dans la zone ; les dernières secondes restent calmes.
       // Pas de temps mort : les premières vagues s'enchaînent, les autres viennent après un court répit.
@@ -8490,6 +8544,21 @@ class ChachaGame extends FlameGame {
 
   /// Les étapes racontées dans la zone : toutes celles d'avant la vague [_chaptersTold] sont passées.
   int _chaptersTold = 0;
+
+  /// Le hasard de ce qui se voit seulement : jamais celui du ciel, qui doit rester le même pour deux joueurs en duel.
+  final _decor = math.Random();
+
+  /// Les avions de chasse de l'époque : chaque guerre a les siens.
+  String _chasseurs() {
+    final l = year < 1967
+        ? const ['magister', 'magister', 'mirage']
+        : year < 1990
+        ? const ['mirage', 'mig21', 'magister']
+        : year < 2010
+        ? const ['mig21', 'su25', 'mirage']
+        : const ['su25', 'chasseur', 'mig21'];
+    return l[_decor.nextInt(l.length)];
+  }
 
   void _launchWave() {
     _wave = _wavesCleared + 1;
@@ -8524,7 +8593,7 @@ class ChachaGame extends FlameGame {
       // Certains foncent, d'autres traînent : on ne devine pas le rythme d'avance.
       final pace = const [0.6, 0.8, 1.0, 1.0, 1.15, 1.3][_rng.nextInt(6)];
       _jets.add(
-        _Jet(_w + _jetLength, lanes[lane], wait, _unit * (480 + 60 * jets + 140 * _level) * pace, drift, part: part),
+        _Jet(_w + _jetLength, lanes[lane], wait, _unit * (480 + 60 * jets + 140 * _level) * pace, drift, part: part, modele: _chasseurs()),
       );
     }
     // Dès la deuxième vague, un chasseur s'arrête devant toi et tire ; au cœur de la crise,
@@ -8538,6 +8607,7 @@ class ChachaGame extends FlameGame {
           lastWait + 1.2,
           _unit * 520,
           0,
+          modele: _chasseurs(),
           shots: 2 + (_wave >= 4 ? _rng.nextInt(_level > 0.5 ? 3 : 2) : 0),
           stopX: _w * (0.68 + _rng.nextDouble() * 0.12),
         ),
@@ -8574,6 +8644,19 @@ class ChachaGame extends FlameGame {
         ),
         first: true,
       );
+    }
+    // Dès la deuxième vague, un missile guidé cherche l'avion ; plus tard, des roquettes partent par salves de trois.
+    if (_wave >= 2 && !part) {
+      final y = _h * (0.2 + _rng.nextDouble() * 0.6);
+      _jets.add(_Jet(_w + _jetLength, y, lastWait + 2.2, _unit * (330 + 70 * _level), 0, missile: true, guide: true)..warn = 1.4);
+    }
+    if (_wave >= 3 && _wave.isOdd && !part) {
+      final y = planeY.clamp(_h * 0.25, _h * 0.75);
+      for (var i = 0; i < 3; i++) {
+        _jets.add(
+          _Jet(_w + _jetLength, y + (i - 1) * _h * 0.13, lastWait + 4.6 + i * 0.22, _unit * (560 + 120 * _level), 0, missile: true, roquette: true)..warn = 1.1,
+        );
+      }
     }
     // Une guerre plus dure (l'AFDL) : des missiles dès la deuxième vague, deux au cœur de la crise.
     final fierce = _zone!.fierce && (_wave >= 2 || _zone!.barrage);
@@ -8846,9 +8929,14 @@ class ChachaGame extends FlameGame {
         _huntStep(j, dt, move, fired);
       } else {
         j.x -= (j.aimed ? 0 : move) + j.speed * 0.94 * dt;
-        j.y += j.drift * dt;
+        if (j.guide && j.x > planeX + planeLength * 1.1) {
+          // Il suit ta hauteur, moins vite que toi : change de cap au dernier moment et il passe.
+          final v = ((planeY - j.y) * 1.6).clamp(-_h * 0.22, _h * 0.22);
+          j.vy += (v - j.vy) * math.min(1, dt * 2.4);
+        }
+        j.y += (j.drift + (j.guide ? j.vy : 0)) * dt;
       }
-      final reach = _jetLength * (j.missile ? 0.09 : (j.heli ? 0.2 : 0.16));
+      final reach = _jetLength * (j.missile ? (j.roquette ? 0.05 : 0.09) : (j.heli ? 0.2 : 0.16));
       if (!j.hit && !j.leaving && phase == FlightPhase.cruising && _hits(j.x, j.y, reach)) {
         j.hit = true;
         // Le choc perce le réservoir et coûte des points : on le voit tout de suite, au-dessus de l'avion.

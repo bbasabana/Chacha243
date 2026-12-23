@@ -65,8 +65,19 @@ class Ad {
       maxLines: lines,
       ellipsis: '…',
     )..layout(maxWidth: width * unit);
-    _name = text(name, 17, FontWeight.w800, Colors.white, Ads._textWidth, 1);
-    _tag = text(tagline, 9.5, FontWeight.w600, const Color(0xF2FFFFFF), Ads._textWidth, 3);
+    // Le texte se fait plus petit plutôt que d'être coupé : un nom de marque se lit en entier.
+    TextPainter entier(String s, double grand, double petit, FontWeight w, Color c, int lines) {
+      var size = grand;
+      var p = text(s, size, w, c, Ads._textWidth, lines);
+      while (p.didExceedMaxLines && size > petit) {
+        size -= 0.5;
+        p = text(s, size, w, c, Ads._textWidth, lines);
+      }
+      return p;
+    }
+
+    _name = entier(name, 17, 9, FontWeight.w800, Colors.white, 1);
+    _tag = entier(tagline, 9.5, 6.5, FontWeight.w600, const Color(0xF2FFFFFF), 3);
     _site = text(site, 7.5, FontWeight.w800, const Color(0xFFFFD94A), Ads._textWidth, 1);
     _showSite = site.isNotEmpty && _tag.computeLineMetrics().length < 3;
     _toast = text(name, 14, FontWeight.w800, Colors.white, 150, 1);

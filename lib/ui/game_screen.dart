@@ -22,6 +22,7 @@ import 'guide.dart';
 import '../painting/flag_painter.dart';
 import '../theme/chacha_colors.dart';
 import '../app_state.dart';
+import 'bouton_cockpit.dart';
 import 'cabin_camera.dart';
 import 'cockpit_panel.dart';
 import 'duel_overlay.dart';
@@ -541,32 +542,24 @@ class _Hud extends StatelessWidget {
                               child: _MissionChip(mission: m, hud: hud),
                             ),
                     ),
+                  // La caméra de la cabine prend la place des annonces, sous les points : elle ne touche jamais les boutons.
                   if (!ended && !modal && !scene && p != FlightPhase.ready)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      // La zone de guerre prend la place des annonces quand elles sont passées.
-                      child: _StageSlot(game: game, zoneNext: flying ? hud.nextStage : null),
-                    ),
-                  // La caméra de la cabine, à droite sous les points : le milieu du ciel reste à l'avion.
-                  if (!modal && !ended && flying)
                     ValueListenableBuilder(
                       valueListenable: game.cabinCamera,
-                      builder: (_, shot, _) => AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 300),
-                        child: shot == null
-                            ? const SizedBox.shrink()
-                            : Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: _SwipeAway(
-                                  onGone: game.closeCabinCamera,
-                                  tap: false,
-                                  child: CabinCameraView(
-                                    shot: shot,
-                                    fill: hud.seats == 0 ? 1 : hud.passengers / hud.seats,
-                                    onClose: game.closeCabinCamera,
-                                  ),
+                      builder: (_, shot, _) => Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: shot != null && flying
+                            ? _SwipeAway(
+                                onGone: game.closeCabinCamera,
+                                tap: false,
+                                child: CabinCameraView(
+                                  shot: shot,
+                                  fill: hud.seats == 0 ? 1 : hud.passengers / hud.seats,
+                                  onClose: game.closeCabinCamera,
                                 ),
-                              ),
+                              )
+                            // La zone de guerre prend la place des annonces quand elles sont passées.
+                            : _StageSlot(game: game, zoneNext: flying ? hud.nextStage : null),
                       ),
                     ),
                 ],
@@ -1838,7 +1831,7 @@ class _TributeView extends StatefulWidget {
 }
 
 class _TributeViewState extends State<_TributeView> with SingleTickerProviderStateMixin {
-  static const _photoSeconds = 3.4;
+  static const _photoSeconds = 5.0;
   late final _clock = AnimationController(
     vsync: this,
     duration: Duration(milliseconds: (ChachaGame.tributeSeconds * 1000).round()),
@@ -3144,6 +3137,56 @@ String _clock(double s) {
   return '$m:${r.toString().padLeft(2, '0')}';
 }
 
+/// L'honneur à celui qui connaît son pays : son nom et ses bonnes réponses, que le vol soit réussi ou non.
+class _BonsSavoirs extends StatelessWidget {
+  const _BonsSavoirs({required this.nom, required this.justes, required this.posees});
+
+  final String nom;
+  final int justes, posees;
+
+  @override
+  Widget build(BuildContext context) {
+    final part = justes / math.max(1, posees);
+    final titre = part >= 0.8 && justes >= 5
+        ? 'Mémoire du Congo'
+        : part >= 0.5 && justes >= 3
+        ? 'Fin connaisseur du Congo'
+        : 'Bonnes réponses';
+    return _Pop(
+      delay: 700,
+      child: GamePanel(
+        colors: GamePanel.gold,
+        edge: GamePanel.goldEdge,
+        radius: 16,
+        padding: const EdgeInsets.fromLTRB(14, 9, 16, 10),
+        child: Row(
+          children: [
+            const Icon(Icons.school_rounded, color: Colors.white, size: 30),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(titre, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.2, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 2),
+                  Text(
+                    nom.isEmpty ? 'Bravo, tu connais ton pays.' : 'Bravo $nom, tu connais ton pays.',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.2, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text('$justes / $posees', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Controls extends StatelessWidget {
   const _Controls({required this.game, required this.hud});
 
@@ -3177,16 +3220,18 @@ class _Controls extends StatelessWidget {
           // Le pilote peut demander l'atterrissage : là où l'attendent ses passagers, sinon au plus proche.
           ValueListenableBuilder(
             valueListenable: game.mission,
-            builder: (_, m, _) => GlassButton(
+            builder: (_, m, _) => BoutonCockpit(
               onTap: game.requestLanding,
-              radius: 20,
-              tint: m != null ? const Color(0x66F7D618) : ChachaColors.glassFill,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              largeur: 92,
+              hauteur: 66,
+              couleur: m != null ? const Color(0xFFB07A08) : const Color(0xFF1F6B45),
+              allume: m != null,
               child: const Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.flight_land_rounded, color: Colors.white, size: 22),
-                  Text('ATTERRIR', style: TextStyle(fontSize: 10, letterSpacing: 1)),
+                  Icon(Icons.flight_land_rounded, color: Colors.white, size: 23),
+                  SizedBox(height: 1),
+                  Text('ATTERRIR', style: TextStyle(fontSize: 10, letterSpacing: 0.6)),
                 ],
               ),
             ),
@@ -3199,21 +3244,21 @@ class _Controls extends StatelessWidget {
             children: [
               TouchFx(
                 sens: const Offset(0, -1),
-                child: GlassButton(
+                child: BoutonCockpit(
                   onPressChanged: (down) => game.keyY = down ? -1 : 0,
-                  radius: 22,
-                  padding: const EdgeInsets.all(12),
-                  child: const Icon(Icons.keyboard_arrow_up_rounded, color: Colors.white, size: 26),
+                  largeur: 68,
+                  hauteur: 58,
+                  child: const ChevronGrave(haut: true),
                 ),
               ),
               const SizedBox(height: 8),
               TouchFx(
                 sens: const Offset(0, 1),
-                child: GlassButton(
+                child: BoutonCockpit(
                   onPressChanged: (down) => game.keyY = down ? 1 : 0,
-                  radius: 22,
-                  padding: const EdgeInsets.all(12),
-                  child: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 26),
+                  largeur: 68,
+                  hauteur: 58,
+                  child: const ChevronGrave(haut: false),
                 ),
               ),
             ],
@@ -3236,10 +3281,14 @@ class _Controls extends StatelessWidget {
               ),
               TouchFx(
                 couleur: const Color(0xFFFF8A8A),
-                child: GlassButton(
+                child: BoutonCockpit(
                   onTap: game.useMagnet,
-                  radius: 34,
-                  padding: const EdgeInsets.all(18),
+                  largeur: 70,
+                  hauteur: 70,
+                  rond: true,
+                  couleur: const Color(0xFF1E4E9C),
+                  lueur: const Color(0xFF7CC4FF),
+                  allume: hud.magnetReady >= 1,
                   // L'aimant : pendant 3 secondes, il attire vers l'avion les médaillons, les bidons et les étoiles.
                   // Puis il se recharge en 10 secondes (le cercle jaune se remplit).
                   child: const Column(
@@ -3262,14 +3311,17 @@ class _Controls extends StatelessWidget {
           child: TouchFx(
             couleur: const Color(0xFFFFC400),
             actif: hud.boost,
-            child: GlassButton(
+            child: BoutonCockpit(
               onPressChanged: game.turboPress,
-              radius: 56,
+              largeur: 116,
+              hauteur: 116,
+              rond: true,
               // Vert bien vif quand il est actif ; un appui court le bloque, un autre l'arrête.
-              tint: hud.boost
-                  ? const Color(0xE61DB954)
-                  : (game.turboCall ? const Color(0xCCF7D618) : const Color(0x88CE1021)),
-              padding: EdgeInsets.zero,
+              couleur: hud.boost
+                  ? const Color(0xFF12964A)
+                  : (game.turboCall ? const Color(0xFFD9A400) : const Color(0xFFC01424)),
+              allume: hud.boost || game.turboCall,
+              lueur: hud.boost ? const Color(0xFF7CFFB0) : const Color(0xFFFFD34D),
               child: SizedBox(
                 width: 112,
                 height: 112,
@@ -3776,6 +3828,10 @@ class _EndPanelState extends State<_EndPanel> {
                       ),
                     ],
                   ),
+                  if (game.quizRight > 0) ...[
+                    const SizedBox(height: 10),
+                    _BonsSavoirs(nom: name, justes: game.quizRight, posees: game.quizAsked),
+                  ],
                   const SizedBox(height: 8),
                   // Le carnet de vol : ce vol et tous les autres, l'argent gagné, jusqu'où chacun est allé.
                   // À côté, le partage : une image du vol et le lien du jeu, pour les amis et les réseaux.
@@ -4639,6 +4695,8 @@ class _CabinView extends StatelessWidget {
     final c = cabin;
     final belts = c.mode == CabinMode.beltsAsk || c.mode == CabinMode.beltsFastening || c.mode == CabinMode.beltsDone;
     final done = c.mode == CabinMode.beltsDone || c.mode == CabinMode.served;
+    // Le repas : pas de carte ni de menu, on regarde seulement à l'intérieur de l'avion.
+    if (Vues3D.pret && (c.mode == CabinMode.serving || c.mode == CabinMode.served)) return _CabineOuverte(cabin: c);
     // Une petite carte de jeu, comme les autres messages : la cabine en miniature dessous.
     final (colors, edge) = c.mode == CabinMode.beltsAsk || c.mode == CabinMode.beltsPay
         ? (GamePanel.gold, GamePanel.goldEdge)
@@ -4723,6 +4781,49 @@ class _CabinView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// L'intérieur de l'avion pendant le service : l'image prend toute la place, le plat du jour est écrit en bas.
+class _CabineOuverte extends StatelessWidget {
+  const _CabineOuverte({required this.cabin});
+
+  final CabinHud cabin;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 340,
+    height: 164,
+    decoration: BoxDecoration(
+      color: const Color(0xFF0B1B3A),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Colors.white, width: 2.5),
+      boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 7))],
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        _CabinScene3D(cabin: cabin),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000814), Color(0xD9000814)]),
+            ),
+            child: Text(
+              cabin.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _PayButton extends StatelessWidget {

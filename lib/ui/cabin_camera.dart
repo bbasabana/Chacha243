@@ -35,7 +35,7 @@ class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProv
     // Un petit écran de bord en relief : bord blanc, tranche sombre dessous, comme les panneaux du jeu.
     // Plus de bulles de conversation : on voit la cabine, le pilote garde les yeux sur le ciel.
     return Container(
-      width: 200,
+      width: 240,
       decoration: BoxDecoration(
         color: const Color(0xFF0B1B3A),
         borderRadius: BorderRadius.circular(14),
@@ -51,7 +51,7 @@ class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProv
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 96,
+            height: 112,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -67,43 +67,37 @@ class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProv
                     ),
                   ),
                 ),
-                // La publicité de bord, en bas de l'écran de la cabine : deux marques à tour de rôle.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    child: AnimatedBuilder(
-                      animation: _clock,
-                      builder: (context, _) {
-                        final first = _clock.value < 0.5;
-                        return AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 500),
-                          child: _CabinAd(
-                            key: ValueKey(first),
-                            color: first ? const Color(0xFF1B2E24) : const Color(0xFF0B5C8E),
-                            logo: first ? 'assets/ads/zwacolis.png' : 'assets/ads/jompiks.png',
-                            text: first
-                                ? 'ZwaColis · vos colis Europe-Afrique avec des voyageurs'
-                                : 'Académie Digitale · Jompik\'s technology',
-                          ),
-                        );
-                      },
+                // L'image d'une vraie caméra : les bords s'assombrissent, le voyant rouge clignote.
+                const IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(radius: 1.05, colors: [Color(0x00000000), Color(0x00000000), Color(0x77000814)], stops: [0, 0.62, 1]),
                     ),
                   ),
                 ),
-                const Positioned(
-                  left: 7,
-                  top: 5,
+                Positioned(
+                  left: 9,
+                  bottom: 7,
                   child: IgnorePointer(
-                    child: Text(
-                      '● CAMÉRA CABINE',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: .6,
-                      ),
+                    child: Row(
+                      children: [
+                        AnimatedBuilder(
+                          animation: _clock,
+                          builder: (_, _) => Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: (_clock.value * 8) % 1 < 0.6 ? const Color(0xFFFF3B30) : const Color(0x55FF3B30),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'CABINE',
+                          style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.4, shadows: [Shadow(blurRadius: 3)]),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -122,34 +116,50 @@ class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProv
               ],
             ),
           ),
+          // La publicité de bord a sa propre bande, sous l'image : le logo, le nom, et ce qu'elle propose.
+          IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _clock,
+              builder: (context, _) {
+                final first = _clock.value < 0.5;
+                return AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 500),
+                  child: first
+                      ? const _CabinAd(key: ValueKey(1), logo: 'assets/ads/zwacolis.png', nom: 'ZwaColis', text: 'Vos colis entre l\'Europe et l\'Afrique')
+                      : const _CabinAd(key: ValueKey(2), logo: 'assets/ads/jompiks.png', nom: 'Académie Digitale', text: 'Jompik\'s technology'),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Une réplique comme dans une messagerie : le visage de celui qui parle, les trois points, puis ses mots.
+/// La bande d'une marque : assez haute pour que le texte respire.
 class _CabinAd extends StatelessWidget {
-  const _CabinAd({super.key, required this.color, required this.logo, required this.text});
+  const _CabinAd({super.key, required this.logo, required this.nom, required this.text});
 
-  final Color color;
-  final String logo, text;
+  final String logo, nom, text;
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 15,
-    color: color,
-    padding: const EdgeInsets.symmetric(horizontal: 5),
+    width: double.infinity,
+    color: Colors.white,
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
     child: Row(
       children: [
-        Image.asset(logo, width: 11, height: 11, cacheWidth: 44),
-        const SizedBox(width: 4),
+        Image.asset(logo, width: 25, height: 25, cacheWidth: 100),
+        const SizedBox(width: 11),
         Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(nom, maxLines: 1, style: const TextStyle(color: Color(0xFF0B1B3A), fontSize: 13, height: 1.2, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 2),
+              Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF4A5670), fontSize: 10.5, height: 1.2, fontWeight: FontWeight.w600)),
+            ],
           ),
         ),
       ],
