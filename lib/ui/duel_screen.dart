@@ -915,7 +915,7 @@ class _DuelScreenState extends State<DuelScreen> {
             onTap: () => _refuseInvite(i),
             icon: Icons.close_rounded,
             size: 36,
-            iconColor: const Color(0xFFA3132A),
+            couleur: const Color(0xFFB3202F),
           ),
           const SizedBox(width: 8),
           GlassButton(

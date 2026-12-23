@@ -776,7 +776,8 @@ class ChachaGame extends FlameGame {
   /// Premier missile, deuxième, troisième : chaque fois une autre parole.
   void _teaseHit() {
     _tease(Lingala.hits[_hitCount++ % Lingala.hits.length]);
-    if (_failWhy == 'Missile' && _missileCries < missileTalks.length && _camTalk == null && passengers > 0) {
+    if (_failWhy == 'Missile' && _vuesCabine < 2 && _missileCries < 1 && _camTalk == null && passengers > 0) {
+      _vuesCabine++;
       _converse([missileTalks[_missileCries++]], first: true);
     }
   }
@@ -1498,6 +1499,7 @@ class ChachaGame extends FlameGame {
     Scenery.loadSkyline();
     Ads.refresh();
     // Un nouveau voyage depuis 1960 oublie les fiches lues ; une reprise s'en souvient.
+    if (startYear == null) _vuesCabine = 0;
     if (!duel && startYear != null) {
       _seen.addAll(await Checkpoint.loadSeen());
     } else if (!_offRecord) {
@@ -6242,9 +6244,11 @@ class ChachaGame extends FlameGame {
         stagePause.value == null;
     final secoue = phase == FlightPhase.cruising && _finaleT < 0 && passengers > 0 && (_turbulence > 0 || shake > 0.35);
     if (secoue) _calmeCabine = t + 2.6;
-    if (secoue && libre && !_camClosed && cabinCamera.value == null && t >= _prochaineSecousse) {
+    if (secoue && libre && !_camClosed && _vuesCabine < 2 && cabinCamera.value == null && t >= _prochaineSecousse) {
       _secousseVue = true;
-      _prochaineSecousse = t + 25;
+      _vuesCabine++;
+      // La deuxième fois vient bien plus tard, dans une autre époque.
+      _prochaineSecousse = t + 420;
       cabinCamera.value = CabinCameraShot(null, _decor.nextInt(12));
     } else if (_secousseVue && (t > _calmeCabine || !libre)) {
       _secousseVue = false;
@@ -6252,7 +6256,13 @@ class ChachaGame extends FlameGame {
     }
   }
 
+  /// Combien de fois un choc a montré l'intérieur, pour tout le voyage : reprendre après un crash ne recommence pas.
+  /// Repart de zéro quand on redécolle en 1960.
+  static int _vuesCabine = 0;
   bool _secousseVue = false;
+
+  /// Le panneau des ceintures montre-t-il les passagers, cette fois ?
+  bool cabinOuverte = true;
   double _calmeCabine = 0, _prochaineSecousse = 0;
 
   /// Range la caméra de la cabine jusqu'à la fin du vol.
@@ -7733,6 +7743,8 @@ class ChachaGame extends FlameGame {
         // Rien à toucher : la sécurité boucle tout le monde, et un seul message le dit.
         _beltsFastened = true;
         _cabinT = 0;
+        // L'intérieur ne se montre qu'une ou deux fois par voyage ; ensuite, le message suffit.
+        if (cabinOuverte = _vuesCabine < 2) _vuesCabine++;
         onSound?.call('ceinture');
         cabin.value = CabinHud(
           CabinMode.beltsDone,
@@ -9203,12 +9215,12 @@ class ChachaGame extends FlameGame {
       condition >= 45 &&
       t % 50 >= 5;
 
-  /// Le tableau de bord se cache dans le calme, puis repasse pâle six secondes toutes les quarante-cinq.
+  /// Le tableau de bord se cache dans le calme, puis repasse six secondes toutes les quarante-cinq, bien lisible.
   /// Il revient en entier dès qu'il faut le lire : peu de kérosène, avion abîmé, décollage ou approche.
   double get _cockpitLook {
     final calm = phase == FlightPhase.cruising && _finaleT < 0 && t >= _hudAwakeUntil && fuel >= 30 && condition >= 45;
     if (!calm) return 1;
-    return t % 45 < 6 ? 0.35 : 0;
+    return t % 45 < 6 ? 1 : 0;
   }
 
   void _pushHud() {

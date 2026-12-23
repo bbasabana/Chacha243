@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../theme/chacha_colors.dart';
+import 'bouton_cockpit.dart';
+import 'metal.dart';
 
 /// Une plaque de verre flouté qui laisse voir le ciel derrière elle.
 class Glass extends StatelessWidget {
@@ -211,7 +213,7 @@ class _GlassButtonState extends State<GlassButton> {
   }
 }
 
-/// Un panneau de jeu vif et en relief : bleu franc éclairé par-dessus, bord blanc, tranche sombre dessous.
+/// Un panneau de poste de pilotage : un cadre de métal vissé et un fond émaillé, bleu franc par défaut.
 /// On le lit d'un coup d'œil, même sur un ciel clair.
 class GamePanel extends StatelessWidget {
   const GamePanel({
@@ -221,7 +223,11 @@ class GamePanel extends StatelessWidget {
     this.radius = 18,
     this.colors = const [Color(0xFF4A9BFF), Color(0xFF2367E8), Color(0xFF1748C2)],
     this.edge = const Color(0xFF0B2A7E),
+    this.lueur,
   });
+
+  /// Un voyant allumé derrière le panneau (alarme, record).
+  final Color? lueur;
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -256,50 +262,16 @@ class GamePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = BorderRadius.circular(radius);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: shape,
-        color: edge,
-        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 10, offset: Offset(0, 6))],
-      ),
+    final cadre = radius >= 60 ? 3.6 : 5.0;
+    return CustomPaint(
+      painter: PlaqueMetal(rayon: radius, couleurs: colors, cadre: cadre, lueur: lueur),
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 3.5),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: shape,
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors),
-            border: Border.all(color: const Color(0xF2FFFFFF), width: 2),
-          ),
-          child: Stack(
-            children: [
-              // Le reflet du dessus, comme sur un bouton de jeu
-              Positioned(
-                left: 6,
-                right: 6,
-                top: 2,
-                height: 12,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(radius),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x55FFFFFF), Color(0x00FFFFFF)],
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: padding,
-                child: DefaultTextStyle.merge(
-                  style: const TextStyle(
-                    shadows: [Shadow(color: Color(0x88001040), offset: Offset(0, 1.4))],
-                  ),
-                  child: child,
-                ),
-              ),
-            ],
+        padding: EdgeInsets.all(cadre - 1.5),
+        child: Padding(
+          padding: padding,
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(shadows: [Shadow(color: Color(0x99001040), offset: Offset(0, 1.3))]),
+            child: child,
           ),
         ),
       ),
@@ -314,17 +286,15 @@ class GameRoundButton extends StatefulWidget {
     required this.icon,
     required this.onTap,
     this.size = 34,
-    this.colors = const [Color(0xFFFFFFFF), Color(0xFFE3ECFA)],
-    this.edge = const Color(0xFF8FA6C8),
-    this.iconColor = const Color(0xFF1748C2),
+    this.couleur = const Color(0xFF1C4FB8),
+    this.iconColor = Colors.white,
     this.faint = false,
   });
 
   final IconData icon;
   final VoidCallback onTap;
   final double size;
-  final List<Color> colors;
-  final Color edge, iconColor;
+  final Color couleur, iconColor;
   final bool faint;
 
   @override
@@ -332,60 +302,24 @@ class GameRoundButton extends StatefulWidget {
 }
 
 class _GameRoundButtonState extends State<GameRoundButton> {
-  bool _down = false;
-
   @override
-  Widget build(BuildContext context) {
-    final depth = _down ? 1.0 : 3.5;
-    return Opacity(
-      opacity: widget.faint ? 0.55 : 1,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _down = true),
-        onTapUp: (_) => setState(() => _down = false),
-        onTapCancel: () => setState(() => _down = false),
-        onTap: widget.onTap,
-        child: SizedBox(
-          width: widget.size,
-          height: widget.size + 3.5,
-          child: Stack(
-            children: [
-              Positioned(
-                top: 3.5,
-                child: Container(
-                  width: widget.size,
-                  height: widget.size,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: widget.edge,
-                    boxShadow: const [BoxShadow(color: Color(0x44000000), blurRadius: 6, offset: Offset(0, 3))],
-                  ),
-                ),
-              ),
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 90),
-                top: 3.5 - depth,
-                child: Container(
-                  width: widget.size,
-                  height: widget.size,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: widget.colors,
-                    ),
-                    border: Border.all(color: Colors.white, width: 1.6),
-                  ),
-                  child: Icon(widget.icon, color: widget.iconColor, size: widget.size * 0.55),
-                ),
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => Opacity(
+    opacity: widget.faint ? 0.8 : 1,
+    child: BoutonCockpit(
+      largeur: widget.size + 2,
+      hauteur: widget.size + 2,
+      rond: true,
+      couleur: widget.couleur,
+      lueur: const Color(0xFF7CC4FF),
+      onTap: widget.onTap,
+      child: Icon(
+        widget.icon,
+        color: widget.iconColor,
+        size: widget.size * 0.54,
+        shadows: const [Shadow(color: Color(0xCC000820), offset: Offset(0, 1.2))],
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Une pastille ronde en relief avec une icône : le signe de qui parle, ou de ce qu'on gagne.

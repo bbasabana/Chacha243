@@ -584,17 +584,17 @@ class _MaintPillState extends State<MaintPill> with SingleTickerProviderStateMix
                   Row(
                     children: [
                       const Expanded(
-                        child: Text(
-                          'ENTRETIEN EN VOL',
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.8,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'ENTRETIEN EN VOL',
+                            maxLines: 1,
+                            style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.8),
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '${(k * 100).round()} %',
                         style: const TextStyle(

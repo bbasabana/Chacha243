@@ -34,6 +34,7 @@ import 'flight_cam.dart';
 import 'flight_log.dart';
 import 'garage.dart';
 import 'glass.dart';
+import 'metal.dart';
 import 'share_card.dart';
 import 'medal_icon.dart';
 import 'timeline_screen.dart';
@@ -432,7 +433,7 @@ class _Hud extends StatelessWidget {
     // Pendant une scène (la descente sur le boulevard), le tableau de bord s'efface : on regarde, on lit.
     final scene = hud.scene;
     final showYear = (p != FlightPhase.ready || !hud.firstFlight) && !showEnd && !scene;
-    final showStatus = p != FlightPhase.ready && p != FlightPhase.rolling && !scene;
+    final showStatus = p != FlightPhase.ready && p != FlightPhase.rolling && !showEnd && !scene;
     final showCockpit = !modal && !ended && !scene && (p == FlightPhase.cruising || p == FlightPhase.approach);
     return SafeArea(
       child: Padding(
@@ -684,7 +685,7 @@ class _Hud extends StatelessWidget {
               Align(
                 alignment: Alignment.bottomRight,
                 child: AnimatedOpacity(
-                  opacity: hud.quiet ? 0.6 : 1,
+                  opacity: hud.quiet ? 0.85 : 1,
                   duration: const Duration(milliseconds: 400),
                   child: _Controls(game: game, hud: hud),
                 ),
@@ -740,12 +741,17 @@ class _Hud extends StatelessWidget {
   }
 
   /// La fiche avion glisse depuis la droite, comme un avion qui entre dans le hangar.
-  static Widget _fromSide(Widget child, Animation<double> a) => SlideTransition(
-    position: Tween(
-      begin: const Offset(1.3, 0),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)),
-    child: child,
+  /// Le message arrive entier : il glisse d'un cran, se pose et reste net. Il repart de la même façon.
+  static Widget _fromSide(Widget child, Animation<double> a) => FadeTransition(
+    opacity: CurvedAnimation(parent: a, curve: const Interval(0, 0.6, curve: Curves.easeOut)),
+    child: SlideTransition(
+      position: Tween(begin: const Offset(0.22, 0), end: Offset.zero).animate(a),
+      child: ScaleTransition(
+        alignment: Alignment.topRight,
+        scale: Tween(begin: 0.94, end: 1.0).animate(a),
+        child: child,
+      ),
+    ),
   );
 
   // Pas de fondu : un flou de verre dans un fondu blanchit tout l'écran sur le web.
@@ -787,9 +793,10 @@ class _YearPanel extends StatelessWidget {
     maxLines: 1,
     softWrap: false,
     style: TextStyle(
-      color: color ?? Colors.white.withValues(alpha: 0.65),
-      fontSize: 9,
-      fontWeight: FontWeight.w700,
+      color: color ?? Colors.white.withValues(alpha: 0.92),
+      fontSize: 9.5,
+      height: 1.15,
+      fontWeight: FontWeight.w800,
       fontFeatures: const [FontFeature.tabularFigures()],
     ),
   );
@@ -802,12 +809,7 @@ class _YearPanel extends StatelessWidget {
     _ => airline,
   };
 
-  static Widget _bar() => Container(
-    width: 1,
-    height: 22,
-    margin: const EdgeInsets.symmetric(horizontal: 10),
-    color: const Color(0x44FFFFFF),
-  );
+  static Widget _bar() => const _Rainure();
 
   @override
   Widget build(BuildContext context) {
@@ -826,7 +828,8 @@ class _YearPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _big('${hud.year.floor()}'),
+              CompteurRouleaux('${hud.year.floor()}', taille: 16),
+              const SizedBox(height: 2),
               _small(hud.phase == FlightPhase.ready ? 'objectif 2027' : 'reste $left %'),
             ],
           ),
@@ -842,6 +845,7 @@ class _YearPanel extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: _big(_short(hud.airline), color: ChachaColors.yellow, size: 13),
                 ),
+                const SizedBox(height: 3),
                 _small('avion actuel'),
               ],
             ),
@@ -852,10 +856,11 @@ class _YearPanel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _big(_clock(hud.flightSeconds), size: 15),
+                CompteurRouleaux(_clock(hud.flightSeconds), taille: 14),
+                const SizedBox(height: 2),
                 _small(
                   '${hud.inZone ? 'zone' : 'paix'} ${_clock(hud.stageSeconds)}',
-                  color: hud.inZone ? const Color(0xFFFF9A9A) : null,
+                  color: hud.inZone ? const Color(0xFFFFE08A) : null,
                 ),
               ],
             ),
@@ -893,7 +898,7 @@ class _Reveal extends StatelessWidget {
         duration: const Duration(milliseconds: 600),
         curve: Curves.easeOutCubic,
         child: AnimatedOpacity(
-          opacity: !visible ? 0 : math.min(level, dim ? 0.3 : (faint ? 0.4 : 1.0)),
+          opacity: !visible ? 0 : math.min(level, dim ? 0.45 : (faint ? 0.86 : 1.0)),
           duration: Duration(milliseconds: level < 1 ? 1200 : 400),
           child: child,
         ),
@@ -1034,6 +1039,22 @@ class _StageSlot extends StatelessWidget {
   }
 }
 
+/// La rainure qui sépare deux instruments d'une même plaque : un creux sombre et son arête claire.
+class _Rainure extends StatelessWidget {
+  const _Rainure();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 2.4,
+    height: 28,
+    margin: const EdgeInsets.symmetric(horizontal: 9),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(2),
+      gradient: const LinearGradient(colors: [Color(0xCC04102E), Color(0xCC04102E), Color(0x66FFFFFF)], stops: [0, 0.55, 1]),
+    ),
+  );
+}
+
 class _StatusPanel extends StatelessWidget {
   const _StatusPanel({required this.hud, required this.game});
 
@@ -1042,7 +1063,7 @@ class _StatusPanel extends StatelessWidget {
 
   static Widget _label(String text) => Text(
     text,
-    style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 9, fontWeight: FontWeight.w800),
+    style: TextStyle(color: Colors.white.withValues(alpha: 0.92), fontSize: 9.5, height: 1.15, fontWeight: FontWeight.w800),
   );
 
   @override
@@ -1082,26 +1103,12 @@ class _StatusPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Rolling(
-                value: hud.score,
-                format: _money,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  height: 1.1,
-                  fontWeight: FontWeight.w900,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
+              CompteurRouleaux(_money(hud.score), taille: 16),
+              const SizedBox(height: 2),
               _label('points'),
             ],
           ),
-          Container(
-            width: 1.5,
-            height: 24,
-            margin: const EdgeInsets.symmetric(horizontal: 10),
-            color: const Color(0x55FFFFFF),
-          ),
+          const _Rainure(),
           _Anchor(
             game: game,
             id: 'money',
@@ -1115,42 +1122,18 @@ class _StatusPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Rolling(
-                value: hud.money,
-                format: (v) => v < 0 ? '−${_cash(-v)} ${hud.currency}' : '${_cash(v)} ${hud.currency}',
-                style: TextStyle(
-                  color: debt ? const Color(0xFFFFB3B3) : const Color(0xFFB8FFCB),
-                  fontSize: 16,
-                  height: 1.1,
-                  fontWeight: FontWeight.w900,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              CompteurRouleaux(
+                hud.money < 0 ? '−${_cash(-hud.money)} ${hud.currency}' : '${_cash(hud.money)} ${hud.currency}',
+                taille: 15,
+                couleur: debt ? const Color(0xFFFFB3B3) : const Color(0xFFB8FFCB),
               ),
+              const SizedBox(height: 2),
               // La monnaie en toutes lettres : on comprend que Z veut dire zaïres. En dette, on le dit.
               _label(debt ? 'dette · remboursée en volant' : 'argent · ${currencyName(hud.currency)}'),
             ],
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Un chiffre qui défile jusqu'à sa nouvelle valeur, comme un compteur de jeu.
-class _Rolling extends StatelessWidget {
-  const _Rolling({required this.value, required this.format, required this.style});
-
-  final int value;
-  final String Function(int) format;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: value.toDouble()),
-      duration: const Duration(milliseconds: 650),
-      curve: Curves.easeOutCubic,
-      builder: (_, v, _) => Text(format(v.round()), maxLines: 1, softWrap: false, style: style),
     );
   }
 }
@@ -1234,7 +1217,7 @@ class _RadioView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget button(String label, IconData icon, VoidCallback onTap, Color tint) => GlassButton(
+    Widget button(String label, IconData icon, VoidCallback onTap, Color tint) => BoutonMetal(
       onTap: onTap,
       tint: tint,
       radius: 999,
@@ -1482,6 +1465,8 @@ class _BannerView extends StatelessWidget {
         : (h.hue > 90 && h.hue < 175)
         ? (GamePanel.green, GamePanel.greenEdge, Icons.check_circle_rounded)
         : (GamePanel.blue, GamePanel.blueEdge, h.hue > 175 ? Icons.shield_rounded : Icons.campaign_rounded);
+    // Sur le bleu, le titre est doré : toujours lisible.
+    const titre = ChachaColors.yellow;
     final blue = colors == GamePanel.blue;
     return GamePanel(
       colors: colors,
@@ -1493,7 +1478,7 @@ class _BannerView extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, color: blue ? banner.color : Colors.white, size: 22),
+            child: Icon(icon, color: blue ? titre : Colors.white, size: 22),
           ),
           const SizedBox(width: 8),
           Flexible(
@@ -1504,7 +1489,7 @@ class _BannerView extends StatelessWidget {
                 Text(
                   banner.title,
                   style: TextStyle(
-                    color: blue ? banner.color : Colors.white,
+                    color: blue ? titre : Colors.white,
                     fontSize: 16,
                     height: 1.15,
                     fontWeight: FontWeight.w900,
@@ -1648,7 +1633,7 @@ class _Typed extends StatefulWidget {
 class _TypedState extends State<_Typed> with SingleTickerProviderStateMixin {
   late final _c = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: 45 * widget.text.length + 600),
+    duration: Duration(milliseconds: 16 * widget.text.length + 300),
   )..forward();
 
   @override
@@ -2236,7 +2221,7 @@ class _StagePauseViewState extends State<_StagePauseView> with TickerProviderSta
                         ),
                       ),
                       const SizedBox(height: 12),
-                      GlassButton(
+                      BoutonMetal(
                         onTap: _close,
                         tint: ChachaColors.yellow,
                         radius: 16,
@@ -2322,7 +2307,7 @@ class _TakeoffPanel extends StatelessWidget {
               style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 10),
-            GlassButton(
+            BoutonMetal(
               onTap: onRestart,
               tint: const Color(0xFFF5A800),
               radius: 999,
@@ -2397,7 +2382,7 @@ class _TakeoffPanel extends StatelessWidget {
                   ? Row(
                       key: const ValueKey('acheter'),
                       children: [
-                        GlassButton(
+                        BoutonMetal(
                           onTap: game.buyFuel,
                           tint: const Color(0xFFF5A800),
                           radius: 999,
@@ -2562,7 +2547,7 @@ class _TakeoffPanel extends StatelessWidget {
                           ),
                           const SizedBox(height: 5),
                           if (hud.refuel == 0) ...[
-                            GlassButton(
+                            BoutonMetal(
                               onTap: game.buyFuel,
                               tint: const Color(0xFFF5A800),
                               radius: 999,
@@ -3158,7 +3143,7 @@ class _BonsSavoirs extends StatelessWidget {
         colors: GamePanel.gold,
         edge: GamePanel.goldEdge,
         radius: 16,
-        padding: const EdgeInsets.fromLTRB(14, 9, 16, 10),
+        padding: const EdgeInsets.fromLTRB(12, 5, 14, 6),
         child: Row(
           children: [
             const Icon(Icons.school_rounded, color: Colors.white, size: 30),
@@ -3201,7 +3186,7 @@ class _Controls extends StatelessWidget {
       children: [
         if (game.canUseReserve && hud.fuel < 35) ...[
           // La réserve : ce qui a débordé du plein, à verser quand le kérosène manque.
-          GlassButton(
+          BoutonMetal(
             onTap: game.useReserve,
             radius: 20,
             tint: hud.fuel < 15 ? const Color(0x99F7D618) : ChachaColors.glassFill,
@@ -3478,8 +3463,7 @@ class _ZonePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     const red = Color(0xFFFF7A7A);
     final z = zone.zone;
-    return Glass(
-      tint: const Color(0x55400008),
+    return PlaqueNuit(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -3620,84 +3604,61 @@ class _PopState extends State<_Pop> with SingleTickerProviderStateMixin {
   );
 }
 
-/// Le ruban en haut du bilan : « Mission accomplie » en or, ou « Crash » en rouge, avec ses deux pointes.
-class _Ribbon extends StatelessWidget {
+/// Le voyant en haut du bilan : « Mission accomplie » en or, ou « Crash », une alarme rouge qui bat.
+class _Ribbon extends StatefulWidget {
   const _Ribbon(this.text, {required this.win});
 
   final String text;
   final bool win;
 
   @override
+  State<_Ribbon> createState() => _RibbonState();
+}
+
+class _RibbonState extends State<_Ribbon> with SingleTickerProviderStateMixin {
+  // Six battements, puis le voyant reste allumé : il a dit ce qu'il avait à dire.
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 5400))..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colors = win ? GamePanel.gold : GamePanel.war;
-    final edge = win ? GamePanel.goldEdge : GamePanel.warEdge;
-    Widget tail(bool left) => Transform.translate(
-      offset: Offset(left ? 10 : -10, 10),
-      child: ClipPath(
-        clipper: _TailClip(left),
-        child: Container(width: 30, height: 30, color: Color.lerp(colors.last, Colors.black, 0.25)),
-      ),
-    );
+    final win = widget.win;
+    final icone = Icon(win ? Icons.star_rounded : Icons.warning_rounded, color: Colors.white, size: 21);
     return _Pop(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          tail(true),
-          GamePanel(
-            colors: colors,
-            edge: edge,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, child) {
+          final k = 0.5 + 0.5 * math.cos(_c.value * 12 * math.pi);
+          final base = win ? GamePanel.gold : GamePanel.war;
+          return GamePanel(
+            colors: [for (final c in base) Color.lerp(Color.lerp(c, Colors.black, 0.35), Color.lerp(c, Colors.white, 0.10), k)!],
+            lueur: (win ? const Color(0xFFFFC93A) : const Color(0xFFFF2A3C)).withValues(alpha: 0.25 + 0.5 * k),
             radius: 12,
-            padding: const EdgeInsets.fromLTRB(22, 5, 22, 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(win ? Icons.star_rounded : Icons.warning_rounded, color: Colors.white, size: 22),
-                const SizedBox(width: 8),
-                Text(
-                  text,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(win ? Icons.star_rounded : Icons.warning_rounded, color: Colors.white, size: 22),
-              ],
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 5),
+            child: child!,
+          );
+        },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            icone,
+            const SizedBox(width: 9),
+            Text(
+              widget.text,
+              style: const TextStyle(color: Colors.white, fontSize: 21, height: 1.2, fontWeight: FontWeight.w900, letterSpacing: 2),
             ),
-          ),
-          tail(false),
-        ],
+            const SizedBox(width: 9),
+            icone,
+          ],
+        ),
       ),
     );
   }
-}
-
-class _TailClip extends CustomClipper<Path> {
-  const _TailClip(this.left);
-
-  final bool left;
-
-  @override
-  Path getClip(Size s) => left
-      ? (Path()
-          ..moveTo(0, 0)
-          ..lineTo(s.width, 0)
-          ..lineTo(s.width, s.height)
-          ..lineTo(0, s.height)
-          ..lineTo(s.width * 0.35, s.height / 2)
-          ..close())
-      : (Path()
-          ..moveTo(0, 0)
-          ..lineTo(s.width, 0)
-          ..lineTo(s.width * 0.65, s.height / 2)
-          ..lineTo(s.width, s.height)
-          ..lineTo(0, s.height)
-          ..close());
-
-  @override
-  bool shouldReclip(_TailClip old) => old.left != left;
 }
 
 class _EndPanel extends StatefulWidget {
@@ -3730,13 +3691,13 @@ class _EndPanelState extends State<_EndPanel> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height - 16, maxWidth: 540),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.only(top: 20, bottom: 6),
+        padding: const EdgeInsets.fromLTRB(8, 24, 8, 12),
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.topCenter,
           children: [
             GamePanel(
-              padding: const EdgeInsets.fromLTRB(16, 30, 16, 12),
+              padding: const EdgeInsets.fromLTRB(14, 22, 14, 6),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3791,7 +3752,23 @@ class _EndPanelState extends State<_EndPanel> {
                                   : 'L\'avion est tombé en ${hud.year.floor()}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900),
+                              style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.25, fontWeight: FontWeight.w900),
+                            ),
+                            const SizedBox(height: 2),
+                            // L'avion de ce vol, et sa compagnie.
+                            Row(
+                              children: [
+                                const Icon(Icons.flight_rounded, color: ChachaColors.yellow, size: 13),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    '${game.type.maker} ${game.type.name} · ${_YearPanel._short(hud.airline)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -3807,7 +3784,7 @@ class _EndPanelState extends State<_EndPanel> {
                       GameRoundButton(icon: Icons.home_rounded, size: 36, onTap: () => Navigator.of(context).pop()),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 9),
                   // Le bilan en quatre tuiles, qui sautent l'une après l'autre.
                   Row(
                     children: [
@@ -3822,14 +3799,13 @@ class _EndPanelState extends State<_EndPanel> {
                       _EndStat(
                         earned >= 0 ? 'Gagné' : 'Dépensé',
                         '${_cash(earned.abs())} ${hud.currency}',
-                        color: earned >= 0 ? const Color(0xFF128A40) : const Color(0xFFD62839),
+                        color: earned >= 0 ? const Color(0xFF8CF5AE) : const Color(0xFFFF9A9A),
                         delay: 600,
-                        count: (k) => '${_cash((earned.abs() * k).round())} ${hud.currency}',
                       ),
                     ],
                   ),
                   if (game.quizRight > 0) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 7),
                     _BonsSavoirs(nom: name, justes: game.quizRight, posees: game.quizAsked),
                   ],
                   const SizedBox(height: 8),
@@ -3842,13 +3818,13 @@ class _EndPanelState extends State<_EndPanel> {
                     children: [
                       _Pop(
                         delay: 750,
-                        child: GlassButton(
+                        child: BoutonMetal(
                           onTap: () => Navigator.of(
                             context,
                           ).push(MaterialPageRoute<void>(builder: (_) => const FlightLogScreen(justNow: true))),
                           tint: const Color(0xFF2367E8),
                           radius: 999,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -3865,7 +3841,7 @@ class _EndPanelState extends State<_EndPanel> {
                       if (!kIsWeb)
                         _Pop(
                           delay: 880,
-                          child: GlassButton(
+                          child: BoutonMetal(
                             onTap: () => showShare(
                               context,
                               ShareInfo.flight(
@@ -3878,7 +3854,7 @@ class _EndPanelState extends State<_EndPanel> {
                             ),
                             tint: win ? const Color(0xFFF5A800) : const Color(0xFF22B45A),
                             radius: 999,
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -3944,7 +3920,7 @@ class _EndPanelState extends State<_EndPanel> {
                           ch == null ? const SizedBox.shrink() : _MomoBox(ch, seconds: game.flightSeconds),
                     ),
                   ],
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   // Deux boutons, de même largeur : le premier est le bon choix.
                   Row(
                     children: [
@@ -3992,7 +3968,7 @@ class _EndPanelState extends State<_EndPanel> {
                       ),
                     const SizedBox(height: 8),
                     Center(
-                      child: GlassButton(
+                      child: BoutonMetal(
                         onTap: () => Navigator.of(
                           context,
                         ).push(MaterialPageRoute<void>(builder: (_) => TimelineScreen(caught: {...game.caught}))),
@@ -4006,7 +3982,7 @@ class _EndPanelState extends State<_EndPanel> {
                 ],
               ),
             ),
-            Positioned(top: -20, child: _Ribbon(win ? 'MISSION ACCOMPLIE' : 'CRASH', win: win)),
+            Positioned(top: -22, child: _Ribbon(win ? 'MISSION ACCOMPLIE' : 'CRASH', win: win)),
           ],
         ),
       ),
@@ -4014,15 +3990,13 @@ class _EndPanelState extends State<_EndPanel> {
   }
 }
 
-/// Une tuile du bilan, blanche et en relief : une petite icône, un titre court, une grande valeur.
+/// Un instrument du bilan : un puits noir dans la plaque, son nom gravé, et la valeur sur des rouleaux
+/// qui tournent depuis zéro. Pour un record, le voyant s'allume.
 class _EndStat extends StatelessWidget {
-  const _EndStat(this.label, this.value, {this.color = const Color(0xFF14233F), this.note, this.delay = 0, this.count});
+  const _EndStat(this.label, this.value, {this.color = Colors.white, this.note, this.delay = 0});
 
   final String label;
   final String value;
-
-  /// L'argent gagné : il compte de zéro jusqu'au total, comme une caisse qui se remplit.
-  final String Function(double k)? count;
   final Color color;
   final String? note;
   final int delay;
@@ -4044,51 +4018,36 @@ class _EndStat extends StatelessWidget {
         child: _Pop(
           delay: delay,
           child: GamePanel(
-            colors: record ? GamePanel.gold : GamePanel.white,
-            edge: record ? GamePanel.goldEdge : GamePanel.whiteEdge,
-            radius: 14,
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 7),
+            colors: const [Color(0xFF10192B), Color(0xFF1B2740), Color(0xFF0E1626)],
+            lueur: record ? const Color(0xAAFFC93A) : null,
+            radius: 12,
+            padding: const EdgeInsets.fromLTRB(5, 5, 5, 6),
             child: Column(
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(_icon, size: 13, color: record ? Colors.white : const Color(0xFF1748C2)),
-                    const SizedBox(width: 3),
+                    if (record) const Voyant(couleur: Color(0xFFFFC93A)) else Icon(_icon, size: 13, color: ChachaColors.yellow),
+                    const SizedBox(width: 4),
                     Flexible(
                       child: Text(
-                        record ? note!.toUpperCase() : label.toUpperCase(),
+                        (note ?? label).toUpperCase(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: record ? Colors.white : const Color(0xFF1748C2),
-                          fontSize: 9.5,
+                          color: record ? const Color(0xFFFFD34D) : Colors.white,
+                          fontSize: 10,
                           fontWeight: FontWeight.w900,
-                          letterSpacing: 1,
-                          shadows: record ? null : const [],
+                          letterSpacing: 1.1,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 5),
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: count == null ? 1 : 0, end: 1),
-                    duration: Duration(milliseconds: 1500 + delay),
-                    curve: Interval(delay / (1500 + delay), 1, curve: Curves.easeOutCubic),
-                    builder: (_, k, _) => Text(
-                      count?.call(k) ?? value,
-                      style: TextStyle(
-                        color: record ? Colors.white : color,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        shadows: record ? null : const [],
-                      ),
-                    ),
-                  ),
+                  child: CompteurRouleaux(value, taille: 18, couleur: color, depart: true),
                 ),
               ],
             ),
@@ -4110,22 +4069,20 @@ class _EndButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassButton(
+    return BoutonMetal(
       onTap: onTap,
       radius: 16,
       tint: primary ? const Color(0xFFD62839) : const Color(0xFF2367E8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, color: Colors.white, size: 20),
           const SizedBox(width: 6),
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
             ),
           ),
         ],
@@ -4224,7 +4181,7 @@ class _MomoBoxState extends State<_MomoBox> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                GlassButton(
+                BoutonMetal(
                   onTap: _sending ? null : _send,
                   tint: const Color(0x55CE1021),
                   child: Text(_sending ? '…' : 'Envoyer'),
@@ -4350,8 +4307,7 @@ class _PlaneCardView extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = card.type;
     final fill = card.passengers / t.seats;
-    return Glass(
-      tint: const Color(0x55001A40),
+    return PlaqueNuit(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: SizedBox(
         width: 230,
@@ -4422,8 +4378,7 @@ class _MissionChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = mission;
     final y = hud.year;
-    return Glass(
-      tint: m.why.isNotEmpty && m.boarded ? const Color(0x55400008) : const Color(0x40001A40),
+    return PlaqueNuit(
       padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -4466,8 +4421,7 @@ class _TurningPointView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = point.event;
-    return Glass(
-      tint: const Color(0x66401000),
+    return PlaqueNuit(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -4581,7 +4535,7 @@ class _QuizView extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             quiz.question,
-            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+            style: const TextStyle(color: Colors.white, fontSize: 18, height: 1.25, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 12),
           for (var i = 0; i < quiz.options.length; i++)
@@ -4589,7 +4543,8 @@ class _QuizView extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: SizedBox(
                 width: double.infinity,
-                child: GlassButton(
+                child: BoutonMetal(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                   onTap: () {
                     HapticFeedback.selectionClick();
                     game.answerQuiz(i);
@@ -4601,8 +4556,7 @@ class _QuizView extends StatelessWidget {
         ],
       ),
     );
-    return Glass(
-      tint: const Color(0x66001A40),
+    return PlaqueNuit(
       padding: const EdgeInsets.fromLTRB(18, 14, 20, 14),
       child: photo == null
           ? body
@@ -4770,12 +4724,14 @@ class _CabinView extends StatelessWidget {
                 ],
               ),
             ],
-            const SizedBox(height: 6),
-            SizedBox(
-              height: Vues3D.pret ? 112 : 72,
-              width: double.infinity,
-              child: Vues3D.pret ? _CabinScene3D(cabin: c) : _CabinScene(cabin: c),
-            ),
+            if (game.cabinOuverte || !belts) ...[
+              const SizedBox(height: 6),
+              SizedBox(
+                height: Vues3D.pret ? 92 : 72,
+                width: double.infinity,
+                child: Vues3D.pret ? _CabinScene3D(cabin: c) : _CabinScene(cabin: c),
+              ),
+            ],
           ],
         ),
       ),
@@ -5187,8 +5143,7 @@ class _MealViewState extends State<_MealView> {
   Widget build(BuildContext context) {
     final o = widget.offer;
     final items = o.food, chosen = _food;
-    return Glass(
-      tint: const Color(0xB3001A40),
+    return PlaqueNuit(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -5250,13 +5205,13 @@ class _MealViewState extends State<_MealView> {
                 ),
                 const SizedBox(width: 8),
                 if (o.canRefuse)
-                  GlassButton(
+                  BoutonMetal(
                     onTap: widget.game.refuseMeal,
                     tint: const Color(0x33FFFFFF),
                     child: const Text('Boko lia te', style: TextStyle(fontSize: 15)),
                   ),
                 const SizedBox(width: 8),
-                GlassButton(
+                BoutonMetal(
                   onTap: chosen.isEmpty ? null : _serve,
                   tint: const Color(0xCCCE1021),
                   child: const Row(
@@ -5375,7 +5330,7 @@ class _PauseView extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget toggle(ValueNotifier<bool> which, IconData on, IconData off, String label) => ValueListenableBuilder(
       valueListenable: which,
-      builder: (_, v, _) => GlassButton(
+      builder: (_, v, _) => BoutonMetal(
         onTap: () => saveSwitch(which, !v),
         tint: v ? const Color(0xFF22B45A) : const Color(0x22FFFFFF),
         radius: 999,
@@ -5422,7 +5377,7 @@ class _PauseView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          GlassButton(
+          BoutonMetal(
             onTap: onResume,
             tint: const Color(0xFF22B45A),
             radius: 999,
@@ -5440,7 +5395,7 @@ class _PauseView extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GlassButton(
+              BoutonMetal(
                 onTap: onGuide,
                 radius: 999,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -5454,7 +5409,7 @@ class _PauseView extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              GlassButton(
+              BoutonMetal(
                 onTap: onHome,
                 radius: 999,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),

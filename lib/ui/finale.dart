@@ -8,6 +8,7 @@ import '../data/cabin_talk.dart';
 import '../game/chacha_game.dart';
 import '../theme/chacha_colors.dart';
 import 'glass.dart';
+import 'metal.dart';
 import 'signature.dart';
 
 const _months = [
@@ -170,14 +171,12 @@ class _TauntMessageState extends State<TauntMessage> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final text = widget.taunt.text;
-    const radius = Radius.circular(18);
     return AnimatedBuilder(
       animation: _a,
       builder: (_, _) {
         final s = _a.value * widget.taunt.seconds;
         final pop = Curves.easeOutBack.transform((s / 0.28).clamp(0.0, 1.0));
         final typing = s < Taunt.dots;
-        final letters = ((s - Taunt.dots) / Taunt.perLetter).floor().clamp(0, text.length);
         return Align(
           alignment: widget.big ? Alignment.center : Alignment.centerLeft,
           child: Transform.scale(
@@ -185,36 +184,21 @@ class _TauntMessageState extends State<TauntMessage> with SingleTickerProviderSt
             alignment: widget.tailDown ? Alignment.bottomLeft : Alignment.topLeft,
             child: Opacity(
               opacity: (s / 0.18).clamp(0.0, 1.0),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.only(
-                    topLeft: widget.tailDown ? radius : const Radius.circular(4),
-                    bottomLeft: widget.tailDown ? const Radius.circular(4) : radius,
-                    topRight: radius,
-                    bottomRight: radius,
-                  ),
-                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 4))],
-                ),
+              // La même plaque que les autres messages, émaillée de blanc : la phrase arrive entière.
+              child: GamePanel(
+                colors: GamePanel.white,
+                radius: 14,
+                padding: const EdgeInsets.fromLTRB(12, 6, 14, 8),
                 child: typing
                     ? TypingDots(phase: s)
-                    : Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(text: text.substring(0, letters)),
-                            // Le reste garde sa place : la bulle ne saute pas pendant que le texte s'écrit.
-                            TextSpan(
-                              text: text.substring(letters),
-                              style: const TextStyle(color: Colors.transparent),
-                            ),
-                          ],
-                        ),
+                    : Text(
+                        text,
                         style: TextStyle(
                           color: const Color(0xFF0B1B3A),
                           fontSize: widget.big ? 18 : 14.5,
                           height: 1.25,
-                          fontWeight: widget.big ? FontWeight.w800 : FontWeight.w700,
+                          fontWeight: FontWeight.w800,
+                          shadows: const [],
                         ),
                       ),
               ),
@@ -905,7 +889,7 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
   int _cheered = -1;
 
   static const _years = 2027 - 1960;
-  static const _titleAt = 2.5, _presidentAt = 6.4, _pilotAt = 12.6, _messageAt = 18.4, _typing = 34.0, _cheerGap = 1.6;
+  static const _titleAt = 2.5, _presidentAt = 6.4, _pilotAt = 12.6, _messageAt = 18.4, _typing = 62.0, _cheerGap = 1.6;
   static const cheers = [
     'Vive le Congo !',
     'Vive l\'indépendance !',
@@ -913,17 +897,15 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
     'Vive le pays de Kasa-Vubu !',
   ];
 
-  /// Le message au pays ; ce qui est entre ** s'écrit en gras. Il passe paragraphe par paragraphe, comme des pages.
+  /// Le message au pays ; ce qui est entre ** s'écrit en gras. Il tient sur une seule carte : il s'écrit une fois
+  /// pour toutes, puis il reste, le temps de tout lire.
   late final _pages = [
     for (final p
-        in ('**$_years ans** de parcours pour le Congo.\n\n'
-                'Le Congo va s\'élever. **Le Congo est un pays fort**, et nos enfants doivent le savoir.\n\n'
-                'La puissance d\'un pays ne réside pas seulement dans sa géographie, mais dans la mentalité de sa population '
-                'et de sa jeunesse : bâtir un Congo **dans l\'unité et dans l\'amour**, afin qu\'il soit prospère.\n\n'
-                'Nos divergences politiques et ethniques doivent être bannies, pour que nous développions le Congo ensemble. '
-                '**Nous n\'avons qu\'un seul pays.**\n\n'
-                'Merci à tout le monde. Merci au **Dieu Tout-Puissant** qui nous a protégés.')
-            .split('\n\n'))
+        in const [
+          '**$_years ans** de parcours. **Le Congo est un pays fort**, il va se relever, et nos enfants doivent le savoir.\n'
+              'Sa vraie force, c\'est sa population et sa jeunesse, **unies dans l\'amour**, sans divisions politiques ni ethniques.\n'
+              '**Nous n\'avons qu\'un seul pays.** Merci à tous, et merci au **Dieu Tout-Puissant** qui nous a protégés.',
+        ])
       _parse(p),
   ];
 
@@ -940,8 +922,8 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
       out.add(at);
       at += l / _typing + _hold;
     }
-    // La dernière page reste : le temps de signer.
-    out.add(at + 4.2);
+    // Le message reste entier à l'écran : le temps de signer, puis de lire sans se presser.
+    out.add(at + 17);
     return out;
   }();
 
@@ -953,7 +935,11 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
     final parts = text.split('**');
     return [
       for (var i = 0; i < parts.length; i++)
-        if (parts[i].isNotEmpty) (parts[i], i.isOdd),
+        for (final (j, ligne) in parts[i].split('\n').indexed) ...[
+          // Un petit blanc entre deux phrases : le message respire.
+          if (j > 0) ('\n\n', false),
+          if (ligne.isNotEmpty) (ligne, i.isOdd),
+        ],
     ];
   }
 
@@ -1022,7 +1008,7 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
               alignment: Alignment.bottomRight,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(0, 0, 14, 12),
-                child: GlassButton(
+                child: BoutonMetal(
                   onTap: () => setState(() => _bilan = true),
                   radius: 999,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -1077,9 +1063,7 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
                             child: Opacity(
                               opacity: message,
                               child: _MessageCard(
-                                page: page,
-                                pages: _pages.length,
-                                signe: page == _pages.length - 1 ? signe : null,
+                                signe: signe,
                                 child: _typed(_pages[page], ((e - _starts[page]) * _typing).floor(), _lengths[page]),
                               ),
                             ),
@@ -1129,14 +1113,18 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
       final part = text.substring(0, math.min(left, text.length));
       final rest = text.substring(part.length);
       left -= part.length;
-      final style = bold ? const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFD62839)) : null;
+      final style = bold
+          ? const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFFFD34D))
+          : text == '\n\n'
+          ? const TextStyle(fontSize: 5)
+          : null;
       spans.add(TextSpan(text: part, style: style));
       // Le reste est déjà là, invisible : la carte garde sa taille pendant que la page s'écrit.
       if (rest.isNotEmpty) {
         spans.add(
           TextSpan(
             text: rest,
-            style: (style ?? const TextStyle()).copyWith(color: const Color(0x00000000)),
+            style: (style ?? const TextStyle()).copyWith(color: const Color(0x00000000), shadows: const []),
           ),
         );
       }
@@ -1146,21 +1134,68 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
         spans.indexWhere((s) => s.style?.color == const Color(0x00000000)).clamp(0, spans.length),
         const TextSpan(
           text: '▍',
-          style: TextStyle(color: Color(0xFF1748C2)),
+          style: TextStyle(color: Color(0xFF7CC4F2)),
         ),
       );
     }
     return Text.rich(
       TextSpan(children: spans),
-      style: const TextStyle(
-        color: Color(0xFF14233F),
-        fontSize: 16,
-        height: 1.4,
-        fontWeight: FontWeight.w700,
-        shadows: [],
-      ),
+      style: _PlaqueCeremonie.texte,
     );
   }
+}
+
+/// La plaque de la cérémonie : le président, le pilote et le message ont le même cadre, le même titre doré
+/// souligné aux couleurs du drapeau, et la même mise en forme.
+class _PlaqueCeremonie extends StatelessWidget {
+  const _PlaqueCeremonie({required this.titre, required this.child, this.image});
+
+  final String titre;
+  final Widget child;
+  final Widget? image;
+
+  static const nom = TextStyle(color: Colors.white, fontSize: 27, height: 1.12, fontWeight: FontWeight.w900);
+  static const texte = TextStyle(color: Colors.white, fontSize: 15, height: 1.42, fontWeight: FontWeight.w700);
+
+  @override
+  Widget build(BuildContext context) => GamePanel(
+    colors: PlaqueNuit.nuit,
+    lueur: const Color(0x66FFC93A),
+    padding: const EdgeInsets.fromLTRB(16, 13, 20, 14),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (image case final i?) ...[i, const SizedBox(width: 18)],
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                titre,
+                style: const TextStyle(color: Color(0xFFFFD34D), fontSize: 12.5, height: 1.2, fontWeight: FontWeight.w900, letterSpacing: 1.6),
+              ),
+              const SizedBox(height: 6),
+              // Le bleu, le jaune et le rouge du drapeau.
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ColoredBox(color: Color(0xFF2F9BFF), child: SizedBox(width: 34, height: 3.5)),
+                    ColoredBox(color: Color(0xFFF7D618), child: SizedBox(width: 12, height: 3.5)),
+                    ColoredBox(color: Color(0xFFE0262B), child: SizedBox(width: 34, height: 3.5)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 9),
+              child,
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Le président de la République au jour du 30 juin 2027 : sa photo en grand, son nom, sa fonction.
@@ -1168,39 +1203,26 @@ class _PresidentCard extends StatelessWidget {
   const _PresidentCard();
 
   @override
-  Widget build(BuildContext context) => GamePanel(
-    colors: GamePanel.gold,
-    edge: GamePanel.goldEdge,
-    padding: const EdgeInsets.all(8),
-    child: Row(
+  Widget build(BuildContext context) => _PlaqueCeremonie(
+    titre: '30 JUIN 2027',
+    image: ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.asset(
+        archivePhotos['president']!.asset,
+        width: 140,
+        height: 160,
+        fit: BoxFit.cover,
+        alignment: const Alignment(0, -0.6),
+        errorBuilder: (_, _, _) => const SizedBox(width: 140, height: 160),
+      ),
+    ),
+    child: const Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: Image.asset(
-            archivePhotos['president']!.asset,
-            width: 150,
-            height: 170,
-            fit: BoxFit.cover,
-            alignment: const Alignment(0, -0.6),
-            errorBuilder: (_, _, _) => const SizedBox(width: 150, height: 170),
-          ),
-        ),
-        const SizedBox(width: 16),
-        const Flexible(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('30 JUIN 2027', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
-              SizedBox(height: 4),
-              Text('Félix Tshisekedi', style: TextStyle(color: Colors.white, fontSize: 25, height: 1.1, fontWeight: FontWeight.w900)),
-              SizedBox(height: 6),
-              Text('Président de la République\nDémocratique du Congo', style: TextStyle(color: Colors.white, fontSize: 14, height: 1.3, fontWeight: FontWeight.w700)),
-            ],
-          ),
-        ),
-        const SizedBox(width: 14),
+        Text('Félix Tshisekedi', style: _PlaqueCeremonie.nom),
+        SizedBox(height: 6),
+        Text('Président de la République\nDémocratique du Congo', style: _PlaqueCeremonie.texte),
       ],
     ),
   );
@@ -1213,120 +1235,52 @@ class _PilotCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nom = pilotName.value?.trim() ?? '', photo = pilotPhoto.value;
-    return GamePanel(
-      padding: const EdgeInsets.fromLTRB(16, 14, 26, 16),
-      child: Row(
+    return _PlaqueCeremonie(
+      titre: 'LE PILOTE QUI NOUS A CONDUITS',
+      image: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: PlaqueMetal.metal),
+        child: CircleAvatar(
+          radius: 50,
+          backgroundColor: const Color(0xFF0B2A7E),
+          backgroundImage: photo == null ? null : MemoryImage(photo),
+          child: photo == null ? const Icon(Icons.person_rounded, color: Colors.white, size: 58) : null,
+        ),
+      ),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Color(0xFFFFF1A8), Color(0xFFE0A100), Color(0xFFFFD34D)])),
-            child: CircleAvatar(
-              radius: 50,
-              backgroundColor: const Color(0xFF0B2A7E),
-              backgroundImage: photo == null ? null : MemoryImage(photo),
-              child: photo == null ? const Icon(Icons.person_rounded, color: Colors.white, size: 58) : null,
-            ),
-          ),
-          const SizedBox(width: 18),
-          Flexible(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('LE PILOTE QUI NOUS A CONDUITS', style: TextStyle(color: Color(0xFFFFD34D), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
-                const SizedBox(height: 6),
-                Text(
-                  nom.isEmpty ? 'PiloPilo' : nom,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 28, height: 1.1, fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 6),
-                const Text('De 1960 à 2027, merci commandant.', style: TextStyle(color: Colors.white, fontSize: 14, height: 1.3, fontWeight: FontWeight.w700)),
-              ],
-            ),
-          ),
+          Text(nom.isEmpty ? 'PiloPilo' : nom, maxLines: 2, overflow: TextOverflow.ellipsis, style: _PlaqueCeremonie.nom),
+          const SizedBox(height: 6),
+          const Text('De 1960 à 2027, merci commandant.', style: _PlaqueCeremonie.texte),
         ],
       ),
     );
   }
 }
 
-/// La carte blanche du message au pays, avec les pages en points, et la signature à la fin.
+/// Le message au pays, sur une seule carte, et la signature dessous.
 class _MessageCard extends StatelessWidget {
-  const _MessageCard({required this.page, required this.pages, required this.child, this.signe});
+  const _MessageCard({required this.child, required this.signe});
 
-  /// Où en est la signature, sur la dernière page.
-  final double? signe;
-
-  final int page, pages;
+  /// Où en est la signature, de 0 à 1.
+  final double signe;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return GamePanel(
-      colors: GamePanel.white,
-      edge: GamePanel.whiteEdge,
-      padding: const EdgeInsets.fromLTRB(14, 10, 18, 14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                padding: const EdgeInsets.all(2.5),
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(colors: [Color(0xFFFFF1A8), Color(0xFFE0A100), Color(0xFFFFD34D)]),
-                  boxShadow: [BoxShadow(color: Color(0x55000000), offset: Offset(0, 2))],
-                ),
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: Color(0xFF1748C2)),
-                  child: Icon(Icons.edit_rounded, color: Colors.white, size: 19),
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'MESSAGE POUR LE CONGO',
-                  style: TextStyle(color: Color(0xFF1748C2), fontSize: 12.5, fontWeight: FontWeight.w900, letterSpacing: 1.2, shadows: []),
-                ),
-              ),
-              // Les pages du message : la page en cours s'allonge.
-              for (var i = 0; i < pages; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  margin: const EdgeInsets.only(left: 4),
-                  width: i == page ? 18 : 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: i <= page ? const Color(0xFFF5A800) : const Color(0x3314233F),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 350),
-            transitionBuilder: (c, a) => FadeTransition(
-              opacity: a,
-              child: SlideTransition(
-                position: Tween(begin: const Offset(0.08, 0), end: Offset.zero).animate(a),
-                child: c,
-              ),
-            ),
-            child: KeyedSubtree(key: ValueKey(page), child: child),
-          ),
-          if (signe case final k?) Align(alignment: Alignment.centerRight, child: Signature(trace: k)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _PlaqueCeremonie(
+    titre: 'MESSAGE POUR LE CONGO',
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        child,
+        const SizedBox(height: 4),
+        Align(alignment: Alignment.centerRight, child: Signature(trace: signe, largeur: 138, couleur: const Color(0xFFFFE08A))),
+      ],
+    ),
+  );
 }
 
 /// « 67 ans d'indépendance » : un sceau doré qui compte jusqu'à 67 devant des rayons qui tournent,
