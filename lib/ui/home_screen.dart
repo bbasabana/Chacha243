@@ -13,6 +13,7 @@ import '../game/music.dart';
 import '../game/scenery.dart';
 import '../game/telemetry.dart';
 import '../painting/aircraft_painter.dart';
+import '../trois_d/vues.dart';
 import '../painting/flag_painter.dart';
 import '../theme/chacha_colors.dart';
 import 'about_screen.dart';
@@ -61,8 +62,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       if (await AppUpdate.due() && mounted && !await AppUpdate.start() && mounted) await showUpdateDialog(context);
       if (pilotName.value == null) await _askName();
       if (mounted && !kIsWeb) await _showNews();
-      // Un don fait pendant que l'app était fermée : le merci arrive à l'ouverture.
-      if (mounted && !kIsWeb && await Telemetry.newGift() && mounted) await showGiftThanks(context);
       // Puis les meilleurs pilotes défilent, pour donner envie de les battre.
       if (!mounted || kIsWeb) return;
       final best = Telemetry.top();
@@ -309,7 +308,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               _Pill(
                 icon: Icons.favorite_rounded,
                 iconColor: const Color(0xFFFF8A9B),
-                tooltip: 'À propos · Soutenir',
+                tooltip: 'À propos',
                 onTap: () => Navigator.of(context).push(_fade(const AboutScreen())),
               ),
               const SizedBox(width: 8),
@@ -767,7 +766,8 @@ class _HomeSky extends CustomPainter {
         ).createShader(rect),
     );
     final unit = h / 420;
-    for (var i = 0; i < 7; i++) {
+    final en3D = Vues3D.pret && Ouverture3D.avionsPrets([(type, airlineAt(2025).livery, 1)], math.min(w * 0.36, h * 0.8));
+    for (var i = 0; i < 7 && !en3D; i++) {
       final speed = 8 + i * 5.0;
       final x = (w + 300) - ((t * speed + i * 260) % (w + 600));
       Scenery.cloud(canvas, Offset(x, h * (0.12 + (i * 0.13) % 0.8)), unit * (14 + (i * 7) % 20));
@@ -776,7 +776,7 @@ class _HomeSky extends CustomPainter {
     // L'étoile du drapeau
     final star = Offset(w * 0.14, h * 0.2);
     Scenery.glow(canvas, star, h * 0.02, ChachaColors.yellow);
-    canvas.drawPath(FlagPainter.starPath(star, h * 0.09), Paint()..color = ChachaColors.yellow);
+    if (!en3D) canvas.drawPath(FlagPainter.starPath(star, h * 0.09), Paint()..color = ChachaColors.yellow);
 
     // La traînée dessine la diagonale du drapeau jusqu'à l'avion
     final bob = math.sin(t * 1.2) * h * 0.015;
@@ -803,12 +803,17 @@ class _HomeSky extends CustomPainter {
     );
 
     final len = math.min(w * 0.36, h * 0.8);
-    canvas.save();
-    canvas.translate(plane.dx + len * 0.2, plane.dy - len * 0.05);
-    canvas.rotate(angle * 0.9);
-    canvas.translate(-len / 2, -len / 4);
-    AircraftPainter.paint(canvas, Size(len, len / 2), type, airlineAt(2025).livery, propPhase: t * 40, blink: t);
-    canvas.restore();
+    final centre = Offset(plane.dx + len * 0.2, plane.dy - len * 0.05);
+    if (en3D) {
+      Ouverture3D.accueil(canvas, size, t, (type, airlineAt(2025).livery, 1), centre, math.min(w * 0.36, h * 0.8), angle * 0.9, star);
+    } else {
+      canvas.save();
+      canvas.translate(centre.dx, centre.dy);
+      canvas.rotate(angle * 0.9);
+      canvas.translate(-len / 2, -len / 4);
+      AircraftPainter.paint(canvas, Size(len, len / 2), type, airlineAt(2025).livery, propPhase: t * 40, blink: t);
+      canvas.restore();
+    }
 
     // Reflet de verre sur tout l'écran
     canvas.drawRect(

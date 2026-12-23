@@ -9,7 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/aircraft_types.dart';
 import '../data/eras.dart';
 import '../game/reminders.dart';
+import '../game/chacha_game.dart';
 import '../painting/aircraft_painter.dart';
+import '../trois_d/vues.dart';
 import '../theme/chacha_colors.dart';
 import 'glass.dart';
 import 'home_screen.dart';
@@ -70,7 +72,7 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerProviderStateMixin {
-  late final _clock = AnimationController(vsync: this, duration: const Duration(seconds: 60))..forward();
+  late final _clock = AnimationController(vsync: this, duration: const Duration(seconds: 60));
   ui.Image? _skyline;
   final _photos = <ui.Image>[];
   bool _shook = false, _leaving = false;
@@ -89,7 +91,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
     super.initState();
     _clock.addListener(_watch);
     _load();
+    _demarre();
   }
+
+  /// Le film commence quand les décors 3D sont là ; un téléphone lent n'attend jamais plus de trois secondes.
+  Future<void> _demarre() async {
+    if (!Vues3D.pret && Decor3D.actif) {
+      await Future.any([Decor3D.prepare(), _attente = Future<void>.delayed(const Duration(seconds: 3))]);
+    }
+    if (mounted) _clock.forward();
+  }
+
+  // ignore: unused_field
+  Future<void>? _attente;
 
   Future<ui.Image> _image(String path, {int? width}) async {
     final data = await rootBundle.load(path);
@@ -478,7 +492,7 @@ class _FilmPainter extends CustomPainter {
     final all = Offset.zero & z;
     // La caméra s'approche doucement tout le long du film.
     c.save();
-    final zoom = 1 + 0.04 * math.sin(s * 0.35);
+    final zoom = 1.04 + 0.04 * math.sin(s * 0.35);
     c.translate(z.width / 2, z.height / 2);
     c.scale(zoom);
     c.translate(-z.width / 2, -z.height / 2);
@@ -493,18 +507,28 @@ class _FilmPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: sky,
-          stops: const [0, 0.38, 0.7, 1],
+          // En 3D, l'horizon est plus haut : la lumière de l'aube descend jusqu'à lui.
+          stops: [
+            for (final (haut, sol) in const [(0.0, 0.0), (0.38, 0.14), (0.7, 0.30), (1.0, 0.40)])
+              Vues3D.pret ? sol + (haut - sol) * _climb : haut,
+          ],
         ).createShader(all),
     );
     _sun(c, z);
-    _clouds(c, z, back: true);
-    _city(c, z);
-    _runway(c, z);
-    _speedLines(c, z);
-    _jets(c, z);
-    _plane(c, z);
-    _medals(c, z);
-    _clouds(c, z, back: false);
+    if (Vues3D.pret) {
+      _film3D(c, z);
+      _speedLines(c, z);
+      _medals(c, z);
+    } else {
+      _clouds(c, z, back: true);
+      _city(c, z);
+      _runway(c, z);
+      _speedLines(c, z);
+      _jets(c, z);
+      _plane(c, z);
+      _medals(c, z);
+      _clouds(c, z, back: false);
+    }
     c.restore();
 
     // Le bord rouge qui bat pendant la guerre, et le voile sombre des coins
@@ -638,6 +662,49 @@ class _FilmPainter extends CustomPainter {
     y += land * 0.12;
     y += math.sin(s * 2.2) * 0.006 * lift;
     return Offset(x * z.width, y * z.height);
+  }
+
+  /// Le même plan, en 3D : la piste, la ville, les nuages, les chasseurs et l'avion de l'époque.
+  void _film3D(Canvas c, Size z) {
+    final (type, next, swap, livery, pitch, gear) = _vol();
+    Ouverture3D.film(
+      c,
+      z,
+      s,
+      monte: _climb,
+      file: _travel,
+      jour: _clamp01(_smooth((s - _takeoff) / 2.0) - _smooth((s - _arrival) / 1.4)),
+      avions: [(swap < 0.5 || next == null ? type : next, livery, 1)],
+      at: _planeAt(z),
+      len: z.height * 0.74,
+      pitch: pitch,
+      train: gear,
+      chasseurs: [
+        for (final (i, (delay, y)) in const [(0.3, 0.36), (1.2, 0.62)].indexed)
+          if ((s - _war - delay) / 1.6 case final k when k >= 0 && k <= 1)
+            (Offset(z.width * (1.2 - 1.5 * k), z.height * y + math.sin(k * 6 + i) * 6), z.height * 0.34),
+      ],
+    );
+  }
+
+  /// L'avion de l'époque, celui qui vient après lui, sa compagnie, son tangage et son train.
+  (AircraftType, AircraftType?, double, Livery, double, double) _vol() {
+    final year = s < _journey ? 1960.0 : _yearAt(s);
+    var idx = 0;
+    for (var i = 0; i < _fleet.length; i++) {
+      if (year >= _fleet[i].$1) idx = i;
+    }
+    final next = idx + 1 < _fleet.length ? _fleet[idx + 1] : null;
+    return (
+      _fleet[idx].$2,
+      next?.$2,
+      next == null ? 0.0 : _smooth((year - next.$1 + 1.2) / 1.2),
+      airlineAt(math.min(year, 2026.9)).livery,
+      -0.16 * (_smooth((s - _takeoff - 0.4) / 0.6) - _smooth((s - _takeoff - 2.0) / 1.0)) -
+          0.12 * (_window(s, _war + 0.6, _war + 1.6, 0.35) - _window(s, _war + 1.5, _war + 2.4, 0.35)) +
+          0.06 * _window(s, _arrival + 0.4, _end + 10, 0.8),
+      _clamp01(1 - _smooth((s - _takeoff - 1.1) / 1.0) + _smooth((s - _arrival - 1.6) / 1.0)),
+    );
   }
 
   void _plane(Canvas c, Size z) {

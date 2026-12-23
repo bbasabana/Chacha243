@@ -904,7 +904,7 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
   int _cheered = -1;
 
   static const _years = 2027 - 1960;
-  static const _titleAt = 2.5, _messageAt = 7.0, _typing = 34.0, _cheerGap = 1.6;
+  static const _titleAt = 2.5, _presidentAt = 6.4, _messageAt = 12.6, _typing = 34.0, _cheerGap = 1.6;
   static const cheers = [
     'Vive le Congo !',
     'Vive l\'indépendance !',
@@ -995,9 +995,11 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
       builder: (context, _) {
         final e = _elapsed;
         final title = Curves.easeOutBack.transform(_in(_titleAt, 0.8));
-        final compact = Curves.easeInOutCubic.transform(_in(_messageAt - 0.8, 0.8));
+        final compact = Curves.easeInOutCubic.transform(_in(_presidentAt - 0.8, 0.8));
         final count = (Curves.easeOutCubic.transform(_in(_titleAt, 2.2)) * _years).round();
         final message = _in(_messageAt, 0.5);
+        // Le président de la République d'abord ; sa photo passe, puis vient le message du concepteur.
+        final president = _in(_presidentAt, 0.6) * (1 - _in(_messageAt - 0.6, 0.5));
         final cheering = e >= _cheersAt;
         final cheer = cheering ? ((e - _cheersAt) / _cheerGap).floor().clamp(0, cheers.length - 1) : -1;
         final cheerT = cheering ? ((e - _cheersAt) % _cheerGap) / _cheerGap : 0.0;
@@ -1036,6 +1038,16 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
                       Transform.scale(
                         scale: title,
                         child: _Title(count: count, compact: compact, birthday: _in(_titleAt + 2.4), spin: e),
+                      ),
+                    if (president > 0)
+                      Flexible(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Opacity(
+                            opacity: president,
+                            child: Transform.scale(scale: 0.86 + 0.14 * Curves.easeOutBack.transform(_in(_presidentAt, 0.7)), child: const _PresidentCard()),
+                          ),
+                        ),
                       ),
                     if (message > 0 && !cheering)
                       Flexible(
@@ -1131,7 +1143,50 @@ class _FinaleViewState extends State<FinaleView> with SingleTickerProviderStateM
   }
 }
 
-/// La carte blanche du message : le président en tête, sa photo dans un anneau doré, et les pages en points.
+/// Le président de la République au jour du 30 juin 2027 : sa photo en grand, son nom, sa fonction.
+class _PresidentCard extends StatelessWidget {
+  const _PresidentCard();
+
+  @override
+  Widget build(BuildContext context) => GamePanel(
+    colors: GamePanel.gold,
+    edge: GamePanel.goldEdge,
+    padding: const EdgeInsets.all(8),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.asset(
+            archivePhotos['president']!.asset,
+            width: 150,
+            height: 170,
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, -0.6),
+            errorBuilder: (_, _, _) => const SizedBox(width: 150, height: 170),
+          ),
+        ),
+        const SizedBox(width: 16),
+        const Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('30 JUIN 2027', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
+              SizedBox(height: 4),
+              Text('Félix Tshisekedi', style: TextStyle(color: Colors.white, fontSize: 25, height: 1.1, fontWeight: FontWeight.w900)),
+              SizedBox(height: 6),
+              Text('Président de la République\nDémocratique du Congo', style: TextStyle(color: Colors.white, fontSize: 14, height: 1.3, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+      ],
+    ),
+  );
+}
+
+/// La carte blanche du message : signée du concepteur du jeu, avec les pages en points.
 class _MessageCard extends StatelessWidget {
   const _MessageCard({required this.page, required this.pages, required this.child});
 
@@ -1159,13 +1214,9 @@ class _MessageCard extends StatelessWidget {
                   gradient: LinearGradient(colors: [Color(0xFFFFF1A8), Color(0xFFE0A100), Color(0xFFFFD34D)]),
                   boxShadow: [BoxShadow(color: Color(0x55000000), offset: Offset(0, 2))],
                 ),
-                child: ClipOval(
-                  child: Image.asset(
-                    archivePhotos['president']!.asset,
-                    fit: BoxFit.cover,
-                    alignment: const Alignment(0, -0.6),
-                    errorBuilder: (_, _, _) => const ColoredBox(color: Color(0x33000000)),
-                  ),
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: Color(0xFF1748C2)),
+                  child: Icon(Icons.edit_rounded, color: Colors.white, size: 19),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1174,7 +1225,7 @@ class _MessageCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Félix Tshisekedi',
+                      'BBasabana',
                       style: TextStyle(
                         color: Color(0xFF14233F),
                         fontSize: 14.5,
@@ -1183,7 +1234,7 @@ class _MessageCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'PRÉSIDENT DE LA RÉPUBLIQUE',
+                      'CONCEPTEUR DE CHACHA 243',
                       style: TextStyle(
                         color: Color(0xFF1748C2),
                         fontSize: 9.5,

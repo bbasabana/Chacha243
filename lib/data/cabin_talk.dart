@@ -367,9 +367,20 @@ const independenceCameraTalk = [
   ),
 ];
 
+/// Un missile vient de toucher l'avion : le cri d'un passager, chaque fois un autre (les mots du concepteur).
+const missileTalks = [
+  TalkLine('Une passagère', 'Ooh Nkolo ! Sala bikamwa !', 'Oh Seigneur ! Fais un miracle !'),
+  TalkLine('Un passager', 'Pilote, il faut omelaka pe mwa diamba !', 'Pilote, à voler comme ça, on dirait que tu as fumé !'),
+];
+
 /// Ce qu'on entend sur la caméra de la cabine, décennie par décennie : chaque conversation ne passe qu'une fois.
 const cameraTalks = <int, List<List<TalkLine>>>{
   1960: [
+    [
+      TalkLine('Un passager', 'Ya ngo ki Pilote otanga ya ngo wapi ?', 'Et ton métier de pilote, tu l\'as étudié où ?'),
+      TalkLine('Une passagère', 'Oyo muana ya ISTA. Te, boy ?', 'Celui-là vient de l\'ISTA. N\'est-ce pas, mon gars ?'),
+      TalkLine('Pilote', 'Elakisi kaka ke osuka na 2ème C.O.', 'Ça montre juste que tu t\'es arrêté en 2e année du C.O.'),
+    ],
     [
       TalkLine(
         'Un commerçant',
@@ -409,6 +420,10 @@ const cameraTalks = <int, List<List<TalkLine>>>{
   ],
   1990: [
     [
+      TalkLine('Une maman', 'Pilote, kende malembe, mbisi na ngai ekosopana !', 'Pilote, va doucement, mon poisson va se renverser !'),
+      TalkLine('Pilote', 'Mama, tango ekokoma, tokolia yango elongo.', 'Maman, à l\'arrivée, on le mangera ensemble.'),
+    ],
+    [
       TalkLine('Un passager', 'Mboka oyo, mbala mosusu esilikisaka ngai.', 'Vraiment, ce pays, parfois ça m\'énerve.'),
       TalkLine('Sa voisine', 'Mboka na biso ezali kitoko. Nzambe moko ayebi.', 'Notre pays est beau. Dieu seul sait.'),
     ],
@@ -446,6 +461,10 @@ const cameraTalks = <int, List<List<TalkLine>>>{
     ],
   ],
   2020: [
+    [
+      TalkLine('Un enfant', 'Papa, nani alobi mpepo ekoki kobina ?', 'Papa, qui a dit qu\'un avion peut danser ?'),
+      TalkLine('Son papa', 'Pilote na biso, ye nde maître ya ndombolo !', 'Notre pilote, c\'est lui le maître du ndombolo !'),
+    ],
     [
       TalkLine('Une grand-mère', 'Tokomi pene ya 2027, bana na ngai.', 'Nous approchons de 2027, mes enfants.'),
       TalkLine('Un jeune', 'Koko, tokosepela na Kinshasa !', 'Grand-mère, on va faire la fête à Kinshasa !'),

@@ -64,6 +64,55 @@ class CockpitPainter extends CustomPainter {
   static ui.Picture? _inside;
   static Object? _insideKey;
 
+  /// Ce qu'on voit devant l'avion, sans l'intérieur : la 3D pose le vrai poste de pilotage par-dessus.
+  void dehors(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(w / 2, h * 0.275);
+    canvas.rotate(pitch * 0.12);
+    canvas.translate(-w / 2, -h * 0.275 - pitch * h * 0.42);
+    _outside(canvas, size);
+    canvas.restore();
+  }
+
+  /// Le tableau de bord seul, avec ses écrans ou ses cadrans, pour le poser sur la planche en 3D.
+  static void tableau(Canvas c, CockpitData d, Size s, double haut) {
+    c.translate(0, -haut * s.height);
+    _Inside(d, s)._mainPanel(c);
+  }
+
+  /// Le panneau du pilote automatique, sous l'auvent.
+  static void auvent(Canvas c, CockpitData d, Size s) {
+    c.translate(-s.width * 0.305, -s.height * 0.44);
+    c.scale(1);
+    _Inside(d, s)._glareshield(c);
+  }
+
+  /// Le panneau du plafond : des rangées d'interrupteurs et de voyants.
+  static void plafond(Canvas c, bool nuit) {
+    c.drawRect(const Rect.fromLTWH(0, 0, 240, 150), Paint()..color = nuit ? const Color(0xFF0E1115) : const Color(0xFF474D54));
+    final r = math.Random(9);
+    for (var col = 0; col < 6; col++) {
+      for (var bloc = 0; bloc < 3; bloc++) {
+        final b = Rect.fromLTWH(4 + col * 39.4, 4 + bloc * 49.0, 36, 45);
+        c.drawRect(b, Paint()..color = nuit ? const Color(0xFF14181D) : const Color(0xFF535A62));
+        c.drawRect(b, Paint()..style = PaintingStyle.stroke..color = const Color(0x55000000));
+        for (var i = 0; i < 9; i++) {
+          final o = Offset(b.left + 7 + i % 3 * 11, b.top + 11 + i ~/ 3 * 13);
+          c.drawRect(Rect.fromCenter(center: o.translate(0, -5), width: 7, height: 1), Paint()..color = const Color(0xAAFFFFFF));
+          if (r.nextDouble() < 0.4) {
+            c.drawRect(Rect.fromCenter(center: o, width: 7, height: 5), Paint()..color = const Color(0xFF1B1E22));
+            if (r.nextDouble() < 0.5) c.drawRect(Rect.fromCenter(center: o, width: 5, height: 1.4), Paint()..color = r.nextBool() ? const Color(0xFF7BE07A) : const Color(0xFFFFB03A));
+          } else {
+            c.drawCircle(o, 2.8, Paint()..color = const Color(0xFF22262B));
+            c.drawLine(o, o.translate(0, -3.4), Paint()..strokeWidth = 1.5..color = const Color(0xFFD5D8DC));
+          }
+        }
+      }
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;

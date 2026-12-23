@@ -5,16 +5,19 @@ import 'package:flutter/material.dart';
 
 import '../data/aircraft_types.dart';
 import '../data/airports.dart';
+import '../data/cabin_talk.dart';
 import '../data/drc_map.dart';
 import '../data/eras.dart';
 import '../painting/cockpit.dart';
 import '../painting/earth.dart';
 import '../painting/plane_3d.dart';
 import '../theme/chacha_colors.dart';
+import '../trois_d/vues.dart';
 
 /// Les trois caméras de vol : l'avion vu de dehors (la caméra tourne autour), le radar avec la fiche du vol,
 /// et le poste de pilotage (souvent de nuit, sous la lune). Elles viennent de temps en temps, quand le ciel est calme.
-enum FlightCamKind { exterior, radar, cockpit }
+/// En 3D, une quatrième montre la cabine et ses passagers.
+enum FlightCamKind { exterior, radar, cockpit, cabin }
 
 /// Ce que montre une caméra : l'avion, sa peinture, le vol en cours.
 class FlightCam {
@@ -31,7 +34,14 @@ class FlightCam {
     this.progress = 0.4,
     this.minutes = 12,
     this.night = false,
+    this.fill = 0.9,
+    this.lines = const [],
+    this.duree = seconds,
   });
+
+  /// Ce que se disent le commandant, le copilote et la tour pendant la descente ; et la durée du plan.
+  final List<TalkLine> lines;
+  final double duree;
 
   final FlightCamKind kind;
   final AircraftType type;
@@ -47,6 +57,9 @@ class FlightCam {
   final double progress;
   final int minutes;
   final bool night;
+
+  /// La cabine : de vide (0) à pleine (1).
+  final double fill;
 
   static const seconds = 6.0;
 
@@ -146,7 +159,7 @@ class FlightCamView extends StatefulWidget {
 class _FlightCamViewState extends State<FlightCamView> with SingleTickerProviderStateMixin {
   late final _clock = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: (FlightCam.seconds * 1000).round()),
+    duration: Duration(milliseconds: (widget.cam.duree * 1000).round()),
   )..forward();
   bool _closing = false;
   late final CockpitData _cockpit = widget.cam.cockpit();
@@ -179,9 +192,9 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
       child: AnimatedBuilder(
         animation: _clock,
         builder: (_, _) {
-          final s = _clock.value * FlightCam.seconds;
+          final s = _clock.value * cam.duree;
           final pitch = widget.pitch();
-          final fade = (math.min(s / 0.5, (FlightCam.seconds - s) / 0.5)).clamp(0.0, 1.0);
+          final fade = (math.min(s / 0.5, (cam.duree - s) / 0.5)).clamp(0.0, 1.0);
           return Opacity(
             opacity: Curves.easeOut.transform(fade),
             child: Stack(
@@ -189,7 +202,11 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
               children: [
                 CustomPaint(
                   painter: switch (cam.kind) {
-                    FlightCamKind.exterior => _ExteriorPainter(cam, s, pitch),
+                    FlightCamKind.exterior when Vues3D.pret =>
+                      VuePainter((c, z) => Vues3D.dehors(c, z, s, cam.type, cam.livery, pitch)),
+                    FlightCamKind.cockpit when Vues3D.pret => VuePainter((c, z) => Vues3D.cockpit(c, z, s, _cockpit, pitch)),
+                    FlightCamKind.cabin when Vues3D.pret => VuePainter((c, z) => Vues3D.cabine(c, z, s, plein: cam.fill, grand: true)),
+                    FlightCamKind.exterior || FlightCamKind.cabin => _ExteriorPainter(cam, s, pitch),
                     FlightCamKind.radar => _RadarPainter(cam, s),
                     FlightCamKind.cockpit => CockpitPainter(_cockpit, s, pitch: pitch),
                   },
@@ -207,6 +224,41 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
 
   Widget _rise(double k, Widget child) =>
       Opacity(opacity: k, child: Transform.translate(offset: Offset(0, 16 * (1 - k)), child: child));
+
+  /// La réplique du moment : qui parle, la phrase en lingala, puis en français.
+  Widget _parole(FlightCam cam, double s) {
+    final each = (cam.duree - 0.8) / cam.lines.length, i = ((s - 0.4) / each).floor().clamp(0, cam.lines.length - 1);
+    final l = cam.lines[i], k = _in(s, 0.4 + i * each, 0.35);
+    return Opacity(
+      opacity: k,
+      child: Transform.scale(
+        scale: 0.92 + 0.08 * k,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 460),
+          padding: const EdgeInsets.fromLTRB(18, 9, 18, 11),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xF22F6BF0), Color(0xF21748C2)]),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white, width: 2),
+            boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 5))],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(l.speaker.toUpperCase(), style: const TextStyle(color: Color(0xFFBFD4FF), fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+              const SizedBox(height: 2),
+              Text(l.lingala, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFD84A), fontSize: 18, height: 1.15, fontWeight: FontWeight.w900)),
+              if (l.french.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(l.french, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.2, fontWeight: FontWeight.w700)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   List<Widget> _labels(FlightCam cam, double s) {
     switch (cam.kind) {
@@ -276,6 +328,26 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
             ),
           ),
         ];
+      case FlightCamKind.cabin:
+        return [
+          Positioned(
+            top: 14,
+            left: 16,
+            child: SafeArea(
+              child: _rise(
+                _in(s, 0.4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _pill(Icons.airline_seat_recline_normal_rounded, 'Cabine', bg: const Color(0xCC10151F), fg: Colors.white),
+                    const SizedBox(width: 8),
+                    _live(s),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ];
       case FlightCamKind.radar:
         return [
           Positioned(
@@ -321,10 +393,25 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
               ),
             ),
           ),
+          // La descente : l'équipage parle, et la carte du pays montre le trajet.
+          if (cam.lines.isNotEmpty) ...[
+            Positioned(
+              top: 16,
+              right: 16,
+              child: SafeArea(child: _rise(_in(s, 0.5), _Trajet(cam: cam, k: _in(s, 0.8, cam.duree - 1.6)))),
+            ),
+            Positioned.fill(
+              child: Align(
+                alignment: const Alignment(0, 0.97),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 120), child: _parole(cam, s)),
+              ),
+            ),
+          ],
           // le bandeau du bas, comme à la télévision : l'indicatif, le niveau de vol, la vitesse, la route
           Positioned(
             left: 18,
-            bottom: 30,
+            bottom: cam.lines.isEmpty ? 30 : null,
+            top: cam.lines.isEmpty ? null : 62,
             child: _rise(
               _in(s, 1.2, 0.5),
               Container(
@@ -344,7 +431,7 @@ class _FlightCamViewState extends State<FlightCamView> with SingleTickerProvider
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${_cockpit.altFt < 18000 ? '${(_cockpit.altFt / 1000).round()} 000 ft' : 'FL${_cockpit.altFt ~/ 1000}0'} · ${_cockpit.gs.round()} kt · ${cam.code(cam.from)} – ${_cockpit.toCode}${_cockpit.altFt < 18000 ? ' · approche de nuit' : ''}',
+                      '${_cockpit.altFt < 18000 ? '${(_cockpit.altFt / 1000).round()} 000 ft' : 'FL${_cockpit.altFt ~/ 1000}0'} · ${_cockpit.gs.round()} kt · ${cam.from == cam.to ? cam.code(cam.to) : '${cam.code(cam.from)} – ${_cockpit.toCode}'}${_cockpit.altFt < 18000 ? ' · approche de nuit' : ''}',
                       style: const TextStyle(color: Color(0xFFB9C4D2), fontSize: 11.5, fontWeight: FontWeight.w600, letterSpacing: 0.3),
                     ),
                   ],
@@ -815,4 +902,78 @@ class _RadarCard extends StatelessWidget {
       Text(city.toUpperCase(), style: const TextStyle(color: Color(0xFF8EA3C4), fontSize: 9, fontWeight: FontWeight.w700)),
     ],
   );
+}
+
+/// La carte du pays pendant la descente : d'où l'on vient, où l'on se pose, et le retour à Kinshasa en 2027.
+class _Trajet extends StatelessWidget {
+  const _Trajet({required this.cam, required this.k});
+
+  final FlightCam cam;
+  final double k;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+    decoration: BoxDecoration(
+      color: const Color(0xD90B1A38),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xFF6FA0FF), width: 1.5),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CustomPaint(size: const Size(150, 138), painter: _TrajetPainter(cam, k)),
+        const SizedBox(height: 4),
+        Text(
+          cam.from == null || cam.from == cam.to ? 'Arrivée à ${cam.to?.cityAt(cam.year)}' : '${cam.from!.cityAt(cam.year)} → ${cam.to?.cityAt(cam.year)}',
+          style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w900),
+        ),
+        const Text('Retour à Kinshasa le 30 juin 2027', style: TextStyle(color: Color(0xFFFFD84A), fontSize: 9.5, fontWeight: FontWeight.w800)),
+      ],
+    ),
+  );
+}
+
+class _TrajetPainter extends CustomPainter {
+  _TrajetPainter(this.cam, this.k);
+
+  final FlightCam cam;
+  final double k;
+
+  @override
+  void paint(Canvas c, Size z) {
+    Offset p((double, double) g) => Offset((g.$1 - 12) / 19.8 * z.width, (5.6 - g.$2) / 19.2 * z.height);
+    Path ligne(List<(double, double)> l) {
+      final q = Path()..moveTo(p(l.first).dx, p(l.first).dy);
+      for (final g in l.skip(1)) {
+        q.lineTo(p(g).dx, p(g).dy);
+      }
+      return q;
+    }
+
+    final pays = ligne(drcBorder)..close();
+    c.drawPath(pays, Paint()..color = const Color(0xFF2E7D46));
+    c.drawPath(ligne(congoRiver), Paint()..color = const Color(0xFF63B9F2)..strokeWidth = 2..style = PaintingStyle.stroke);
+    c.drawPath(pays, Paint()..color = const Color(0xFFD9F2DF)..strokeWidth = 1.4..style = PaintingStyle.stroke);
+    (double, double)? ou(Airport? x) => switch (cityPoints[x?.city]) {
+      final g? => (g.$1, g.$2),
+      _ => null,
+    };
+    final a = ou(cam.from), b = ou(cam.to);
+    if (b == null) return;
+    final fin = p(b), debut = a == null || a == b ? fin : p(a);
+    final milieu = Offset((debut.dx + fin.dx) / 2, math.min(debut.dy, fin.dy) - 16);
+    Offset en(double q) => Offset.lerp(Offset.lerp(debut, milieu, q), Offset.lerp(milieu, fin, q), q)!;
+    for (var i = 0; i < 18; i++) {
+      c.drawLine(en(i / 18), en((i + 0.55) / 18), Paint()..color = const Color(0xFFFFD84A)..strokeWidth = 2);
+    }
+    c.drawCircle(debut, 3.5, Paint()..color = Colors.white);
+    c.drawCircle(fin, 5 + 3 * k, Paint()..color = const Color(0x66E0262B));
+    c.drawCircle(fin, 4, Paint()..color = const Color(0xFFE0262B));
+    c.drawCircle(en(k), 4.2, Paint()..color = Colors.white);
+    c.drawCircle(en(k), 2.6, Paint()..color = const Color(0xFF1748C2));
+  }
+
+  @override
+  bool shouldRepaint(_TrajetPainter o) => o.k != k;
 }

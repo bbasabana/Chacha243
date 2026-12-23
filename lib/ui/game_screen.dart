@@ -27,6 +27,7 @@ import 'cockpit_panel.dart';
 import 'duel_overlay.dart';
 import 'duel_screen.dart';
 import 'finale.dart';
+import 'touch_fx.dart';
 import '../painting/earth.dart';
 import 'flight_cam.dart';
 import 'flight_log.dart';
@@ -36,6 +37,7 @@ import 'share_card.dart';
 import 'medal_icon.dart';
 import 'timeline_screen.dart';
 import 'window_view.dart';
+import '../trois_d/vues.dart';
 import 'passenger_art.dart';
 
 /// L'écran de vol : le jeu Flame, avec par-dessus le tableau de bord en verre.
@@ -321,7 +323,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 builder: (_, cam, _) => cam == null
                     ? const SizedBox.shrink()
                     : _Scaled(
-                        child: FlightCamView(key: ValueKey(cam), cam: cam, onClose: _game.closeFlightCam, pitch: () => _game.pitch),
+                        child: FlightCamView(
+                          key: ValueKey(cam),
+                          cam: cam,
+                          onClose: _game.closeFlightCam,
+                          pitch: () => _game.pitch,
+                        ),
                       ),
               ),
             ),
@@ -402,6 +409,13 @@ class _Hud extends StatelessWidget {
   final void Function(Checkpoint? from) onRestart;
   final VoidCallback onGuide, onPause;
 
+  /// La part de largeur d'un des deux panneaux du haut : après les trois boutons, et un espace de 14 points
+  /// gardé entre l'année et les points, même avec cinq cœurs et beaucoup d'argent.
+  static double _part(BuildContext context, double k) {
+    final m = MediaQuery.of(context);
+    return (m.size.width - m.padding.horizontal - 16 - 118 - 14) * k;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = hud.phase;
@@ -418,11 +432,7 @@ class _Hud extends StatelessWidget {
     final scene = hud.scene;
     final showYear = (p != FlightPhase.ready || !hud.firstFlight) && !showEnd && !scene;
     final showStatus = p != FlightPhase.ready && p != FlightPhase.rolling && !scene;
-    final showCockpit =
-        !modal &&
-        !ended &&
-        !scene &&
-        (p == FlightPhase.cruising || p == FlightPhase.approach || p == FlightPhase.ground);
+    final showCockpit = !modal && !ended && !scene && (p == FlightPhase.cruising || p == FlightPhase.approach);
     return SafeArea(
       child: Padding(
         // Serré à gauche : le milieu de l'écran reste libre pour l'avion.
@@ -458,12 +468,13 @@ class _Hud extends StatelessWidget {
                         // « Air Congo » et « avion actuel » restaient coupés. Jamais plus de la moitié de l'écran.
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: math.min(
-                              MediaQuery.textScalerOf(context).scale(290),
-                              MediaQuery.sizeOf(context).width * 0.5,
-                            ),
+                            maxWidth: math.min(MediaQuery.textScalerOf(context).scale(290), _Hud._part(context, 0.47)),
                           ),
-                          child: _YearPanel(hud: hud),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: _YearPanel(hud: hud),
+                          ),
                         ),
                       ),
                     ],
@@ -511,7 +522,14 @@ class _Hud extends StatelessWidget {
                     visible: showStatus,
                     faint: hud.quiet,
                     from: const Offset(0.3, 0),
-                    child: _StatusPanel(hud: hud, game: game),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: _Hud._part(context, 0.53)),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: _StatusPanel(hud: hud, game: game),
+                      ),
+                    ),
                   ),
                   if (!ended && !hud.finale && !scene && hud.showMission)
                     ValueListenableBuilder(
@@ -596,7 +614,7 @@ class _Hud extends StatelessWidget {
               ),
             if (p == FlightPhase.ground)
               Align(
-                alignment: const Alignment(0, -0.25),
+                alignment: Alignment.bottomCenter,
                 child: ValueListenableBuilder(
                   valueListenable: game.stopover,
                   builder: (_, st, _) => st == null ? const SizedBox.shrink() : _StopoverView(stop: st, game: game),
@@ -1328,129 +1346,128 @@ class _StopoverView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget row(IconData icon, String label, double v, Color color) => Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            v >= 1 ? Icons.check_circle_rounded : icon,
-            size: 18,
-            color: v >= 1 ? const Color(0xFF7CF0A6) : Colors.white,
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 118,
-            child: Text(
-              label,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+    // Un bandeau en bas : l'avion, la citerne et l'équipe restent bien visibles au-dessus.
+    Widget jauge(IconData icon, String label, double v, Color color) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  v >= 1 ? Icons.check_circle_rounded : icon,
+                  size: 16,
+                  color: v >= 1 ? const Color(0xFF7CF0A6) : Colors.white,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
             ),
-          ),
-          SizedBox(
-            width: 150,
-            child: ClipRRect(
+            const SizedBox(height: 4),
+            ClipRRect(
               borderRadius: BorderRadius.circular(5),
               child: LinearProgressIndicator(
                 value: v,
-                minHeight: 10,
+                minHeight: 8,
                 backgroundColor: const Color(0xFF0B2A7E),
                 valueColor: AlwaysStoppedAnimation(color),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
-    return GamePanel(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'ESCALE · ${stop.airport.toUpperCase()}',
-            style: const TextStyle(
-              color: ChachaColors.yellow,
-              fontSize: 11,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.3,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            stop.step,
-            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
-          ),
-          row(Icons.local_gas_station_rounded, 'Kérosène', stop.fuel, ChachaColors.yellow),
-          row(Icons.build_rounded, 'Entretien', stop.repair, const Color(0xFF7CF0A6)),
-          row(Icons.fact_check_rounded, 'Contrôles', stop.checks, ChachaColors.skyLight),
-          if (stop.boarding != null)
-            row(Icons.groups_rounded, stop.boardingLabel, stop.boarding!, const Color(0xFFFFB86B)),
-          if (stop.bill.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (noteFor(ChachaGame.landingFee, game.year) case final Banknote n) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: Image.asset(
-                      n.asset,
-                      width: 44,
-                      height: 22,
-                      fit: BoxFit.cover,
-                      cacheWidth: 120,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 700),
+      child: GamePanel(
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 11),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${stop.airport.toUpperCase()}   ',
+                            style: const TextStyle(color: ChachaColors.yellow, fontSize: 11, letterSpacing: 1.1),
+                          ),
+                          TextSpan(text: stop.step),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                ] else ...[
-                  const Icon(Icons.payments_rounded, size: 18, color: Color(0xFF9CF0B8)),
-                  const SizedBox(width: 8),
+                  if (stop.bill.isNotEmpty) ...[
+                    if (noteFor(ChachaGame.landingFee, game.year) case final Banknote n)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: Image.asset(
+                          n.asset,
+                          width: 34,
+                          height: 17,
+                          fit: BoxFit.cover,
+                          cacheWidth: 100,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      )
+                    else
+                      const Icon(Icons.payments_rounded, size: 16, color: Color(0xFF9CF0B8)),
+                    const SizedBox(width: 6),
+                    Text(
+                      stop.bill,
+                      style: const TextStyle(color: Color(0xFF9CF0B8), fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
+                  ],
                 ],
-                Text(
-                  stop.bill,
-                  style: const TextStyle(color: Color(0xFF9CF0B8), fontSize: 12.5, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-          ],
-          if (stop.fleet.length > 1 && !stop.rescue) ...[
-            const SizedBox(height: 10),
-            Text(
-              'AVIONS DE L\'ÉPOQUE',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
-                fontSize: 9.5,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1.2,
               ),
             ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            const SizedBox(height: 7),
+            Row(
               children: [
-                for (final t in stop.fleet)
-                  GestureDetector(
-                    onTap: () => game.changeAircraft(t),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: t == stop.current ? const Color(0x55F7D618) : const Color(0x22FFFFFF),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: t == stop.current ? ChachaColors.yellow : const Color(0x33FFFFFF)),
-                      ),
-                      child: Text(
-                        '${t.name} · ${t.seats}',
-                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+                jauge(Icons.local_gas_station_rounded, 'Kérosène', stop.fuel, ChachaColors.yellow),
+                jauge(Icons.build_rounded, 'Entretien', stop.repair, const Color(0xFF7CF0A6)),
+                jauge(Icons.fact_check_rounded, 'Contrôles', stop.checks, ChachaColors.skyLight),
+                if (stop.boarding != null)
+                  jauge(Icons.groups_rounded, stop.boardingLabel, stop.boarding!, const Color(0xFFFFB86B)),
+                if (stop.fleet.length > 1 && !stop.rescue)
+                  for (final t in stop.fleet)
+                    GestureDetector(
+                      onTap: () => game.changeAircraft(t),
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: t == stop.current ? const Color(0x55F7D618) : const Color(0x22FFFFFF),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: t == stop.current ? ChachaColors.yellow : const Color(0x33FFFFFF)),
+                        ),
+                        child: Text(
+                          '${t.name} · ${t.seats}',
+                          style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                        ),
                       ),
                     ),
-                  ),
               ],
             ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -3180,18 +3197,24 @@ class _Controls extends StatelessWidget {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GlassButton(
-                onPressChanged: (down) => game.keyY = down ? -1 : 0,
-                radius: 22,
-                padding: const EdgeInsets.all(12),
-                child: const Icon(Icons.keyboard_arrow_up_rounded, color: Colors.white, size: 26),
+              TouchFx(
+                sens: const Offset(0, -1),
+                child: GlassButton(
+                  onPressChanged: (down) => game.keyY = down ? -1 : 0,
+                  radius: 22,
+                  padding: const EdgeInsets.all(12),
+                  child: const Icon(Icons.keyboard_arrow_up_rounded, color: Colors.white, size: 26),
+                ),
               ),
               const SizedBox(height: 8),
-              GlassButton(
-                onPressChanged: (down) => game.keyY = down ? 1 : 0,
-                radius: 22,
-                padding: const EdgeInsets.all(12),
-                child: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 26),
+              TouchFx(
+                sens: const Offset(0, 1),
+                child: GlassButton(
+                  onPressChanged: (down) => game.keyY = down ? 1 : 0,
+                  radius: 22,
+                  padding: const EdgeInsets.all(12),
+                  child: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 26),
+                ),
               ),
             ],
           ),
@@ -3211,19 +3234,22 @@ class _Controls extends StatelessWidget {
                   backgroundColor: const Color(0x22FFFFFF),
                 ),
               ),
-              GlassButton(
-                onTap: game.useMagnet,
-                radius: 34,
-                padding: const EdgeInsets.all(18),
-                // L'aimant : pendant 3 secondes, il attire vers l'avion les médaillons, les bidons et les étoiles.
-                // Puis il se recharge en 10 secondes (le cercle jaune se remplit).
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(width: 24, height: 24, child: CustomPaint(painter: _MagnetIcon())),
-                    SizedBox(height: 2),
-                    Text('AIMANT', style: TextStyle(fontSize: 9, letterSpacing: 0.8)),
-                  ],
+              TouchFx(
+                couleur: const Color(0xFFFF8A8A),
+                child: GlassButton(
+                  onTap: game.useMagnet,
+                  radius: 34,
+                  padding: const EdgeInsets.all(18),
+                  // L'aimant : pendant 3 secondes, il attire vers l'avion les médaillons, les bidons et les étoiles.
+                  // Puis il se recharge en 10 secondes (le cercle jaune se remplit).
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(width: 24, height: 24, child: CustomPaint(painter: _MagnetIcon())),
+                      SizedBox(height: 2),
+                      Text('AIMANT', style: TextStyle(fontSize: 9, letterSpacing: 0.8)),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -3233,31 +3259,38 @@ class _Controls extends StatelessWidget {
         // Gros, et il suffit de garder le pouce dessus : l'avion accélère tant qu'on appuie.
         _TurboCall(
           on: game.turboWanted,
-          child: GlassButton(
-            onPressChanged: game.turboPress,
-            radius: 56,
-            // Vert bien vif quand il est actif ; un appui court le bloque, un autre l'arrête.
-            tint: hud.boost
-                ? const Color(0xE61DB954)
-                : (game.turboCall ? const Color(0xCCF7D618) : const Color(0x88CE1021)),
-            padding: EdgeInsets.zero,
-            child: SizedBox(
-              width: 112,
-              height: 112,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 26),
-                  const SizedBox(height: 1),
-                  const Text('TURBO', style: TextStyle(fontSize: 15, letterSpacing: 1.4, fontWeight: FontWeight.w900)),
-                  Text(
-                    game.turboLock
-                        ? 'actif · touche\npour arrêter'
-                        : (hud.boost ? 'actif · lâche\npour arrêter' : 'touche ou\nmaintiens'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10, height: 1.15, color: Colors.white.withValues(alpha: 0.9)),
-                  ),
-                ],
+          child: TouchFx(
+            couleur: const Color(0xFFFFC400),
+            actif: hud.boost,
+            child: GlassButton(
+              onPressChanged: game.turboPress,
+              radius: 56,
+              // Vert bien vif quand il est actif ; un appui court le bloque, un autre l'arrête.
+              tint: hud.boost
+                  ? const Color(0xE61DB954)
+                  : (game.turboCall ? const Color(0xCCF7D618) : const Color(0x88CE1021)),
+              padding: EdgeInsets.zero,
+              child: SizedBox(
+                width: 112,
+                height: 112,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 26),
+                    const SizedBox(height: 1),
+                    const Text(
+                      'TURBO',
+                      style: TextStyle(fontSize: 15, letterSpacing: 1.4, fontWeight: FontWeight.w900),
+                    ),
+                    Text(
+                      game.turboLock
+                          ? 'actif · touche\npour arrêter'
+                          : (hud.boost ? 'actif · lâche\npour arrêter' : 'touche ou\nmaintiens'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 10, height: 1.15, color: Colors.white.withValues(alpha: 0.9)),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -4681,9 +4714,9 @@ class _CabinView extends StatelessWidget {
             ],
             const SizedBox(height: 6),
             SizedBox(
-              height: 72,
+              height: Vues3D.pret ? 112 : 72,
               width: double.infinity,
-              child: _CabinScene(cabin: c),
+              child: Vues3D.pret ? _CabinScene3D(cabin: c) : _CabinScene(cabin: c),
             ),
           ],
         ),
@@ -4744,6 +4777,40 @@ class _BeltSign extends StatelessWidget {
       child: Icon(meal ? Icons.restaurant_rounded : Icons.airline_seat_recline_normal_rounded, color: color, size: 17),
     );
   }
+}
+
+/// La première rangée de la cabine, en 3D : les ceintures se bouclent une à une, ou le repas arrive.
+class _CabinScene3D extends StatefulWidget {
+  const _CabinScene3D({required this.cabin});
+
+  final CabinHud cabin;
+
+  @override
+  State<_CabinScene3D> createState() => _CabinScene3DState();
+}
+
+class _CabinScene3DState extends State<_CabinScene3D> with SingleTickerProviderStateMixin {
+  late final _clock = AnimationController(vsync: this, duration: const Duration(seconds: 8))..repeat();
+  final _temps = Stopwatch()..start();
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(10),
+    child: RepaintBoundary(
+      child: CustomPaint(
+        painter: VuePainter(
+          (c, z) => Vues3D.rangee(c, z, _temps.elapsedMilliseconds / 1000, widget.cabin),
+          repaint: _clock,
+        ),
+      ),
+    ),
+  );
 }
 
 /// La cabine vue de côté : les passagers illustrés à leur place ; celui qui n'est pas attaché tombe.
@@ -4992,7 +5059,7 @@ class _CabinFrontPainter extends CustomPainter {
   bool shouldRepaint(_CabinFrontPainter old) => old.cabin != cabin || old.shown != shown || old.size != size;
 }
 
-/// Le repas à bord : on fait glisser les plats, on en choisit plusieurs, puis les boissons, et on sert.
+/// Le repas à bord : on fait glisser les plats, on en choisit plusieurs, puis on sert.
 class _MealView extends StatefulWidget {
   const _MealView({super.key, required this.offer, required this.game});
 
@@ -5005,8 +5072,6 @@ class _MealView extends StatefulWidget {
 
 class _MealViewState extends State<_MealView> {
   final _food = <String>{};
-  final _drinks = <String>{'Eau'};
-  bool _drinking = false;
 
   void _toggle(Set<String> set, String v) => setState(() {
     if (!set.remove(v)) set.add(v);
@@ -5014,14 +5079,13 @@ class _MealViewState extends State<_MealView> {
 
   void _serve() {
     final food = _food.toList();
-    widget.game.serveMeal(food.first, food.skip(1).join(', '), _drinks.toList());
+    widget.game.serveMeal(food.first, food.skip(1).join(', '));
   }
 
   @override
   Widget build(BuildContext context) {
     final o = widget.offer;
-    final items = _drinking ? o.drinks : o.food;
-    final chosen = _drinking ? _drinks : _food;
+    final items = o.food, chosen = _food;
     return Glass(
       tint: const Color(0xB3001A40),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -5041,22 +5105,14 @@ class _MealViewState extends State<_MealView> {
               ),
             ),
             const SizedBox(height: 2),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              child: Text(
-                _drinking
-                    ? 'Et pour boire ?'
-                    : (o.number == 1
-                          ? 'Il est temps de servir vos passagers'
-                          : 'C\'est l\'heure du ${o.number == 2 ? 'deuxième' : '${o.number}e'} repas : vos passagers ont faim'),
-                key: ValueKey(_drinking),
-                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
-              ),
+            Text(
+              o.number == 1
+                  ? 'Il est temps de servir vos passagers'
+                  : 'C\'est l\'heure du ${o.number == 2 ? 'deuxième' : '${o.number}e'} repas : vos passagers ont faim',
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
             ),
             Text(
-              _drinking
-                  ? 'L\'eau est déjà sur le chariot · fais glisser et ajoute ce que tu veux'
-                  : o.short
+              o.short
                   ? 'Aujourd\'hui, on n\'a que ça · touche plusieurs plats pour les choisir'
                   : 'Fais glisser les images · touche plusieurs plats pour les choisir',
               style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12),
@@ -5064,23 +5120,15 @@ class _MealViewState extends State<_MealView> {
             const SizedBox(height: 8),
             SizedBox(
               height: 150,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 420),
-                transitionBuilder: (child, a) => SlideTransition(
-                  position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(a),
-                  child: FadeTransition(opacity: a, child: child),
-                ),
-                child: ListView.separated(
-                  key: ValueKey(_drinking),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (_, i) => _MealCard(
-                    name: items[i],
-                    index: i,
-                    selected: chosen.contains(items[i]),
-                    onTap: () => _toggle(chosen, items[i]),
-                  ),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (_, i) => _MealCard(
+                  name: items[i],
+                  index: i,
+                  selected: chosen.contains(items[i]),
+                  onTap: () => _toggle(chosen, items[i]),
                 ),
               ),
             ),
@@ -5100,13 +5148,7 @@ class _MealViewState extends State<_MealView> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (_drinking)
-                  GlassButton(
-                    onTap: () => setState(() => _drinking = false),
-                    tint: const Color(0x33FFFFFF),
-                    child: const Text('Retour', style: TextStyle(fontSize: 15)),
-                  )
-                else if (o.canRefuse)
+                if (o.canRefuse)
                   GlassButton(
                     onTap: widget.game.refuseMeal,
                     tint: const Color(0x33FFFFFF),
@@ -5114,18 +5156,14 @@ class _MealViewState extends State<_MealView> {
                   ),
                 const SizedBox(width: 8),
                 GlassButton(
-                  onTap: chosen.isEmpty ? null : (_drinking ? _serve : () => setState(() => _drinking = true)),
+                  onTap: chosen.isEmpty ? null : _serve,
                   tint: const Color(0xCCCE1021),
-                  child: Row(
+                  child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        _drinking ? Icons.room_service_rounded : Icons.local_bar_rounded,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(_drinking ? 'Servir' : 'À boire', style: const TextStyle(fontSize: 15)),
+                      Icon(Icons.room_service_rounded, color: Colors.white, size: 18),
+                      SizedBox(width: 8),
+                      Text('Servir', style: TextStyle(fontSize: 15)),
                     ],
                   ),
                 ),

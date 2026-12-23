@@ -523,7 +523,7 @@ const airportPostcards = <String, (String, String)>{
   'Lubumbashi': ('gecamines', 'Le terril de la Gécamines domine la ville du cuivre.'),
 };
 
-/// Le repas à bord : un accompagnement, un plat, une boisson.
+/// Le repas à bord : un accompagnement et un plat de chez nous.
 const mealBases = ['Fufu', 'Chikwangue', 'Loso (riz)'];
 const mealDishes = [
   'Madesu',
@@ -535,28 +535,6 @@ const mealDishes = [
   'Dindon',
   'Ntaba',
   'Liboke',
-];
-const mealBeers = ['Primus', 'Turbo King', 'Castel', 'Heineken', 'Nkoyi', 'Tembo'];
-const mealSodas = ['Eau', 'Vitalo', 'Bavaria', 'Fanta', 'Coca-Cola'];
-const mealSpirits = ['Amarula', 'Chivas', 'Red Label', 'Jameson'];
-
-/// L'année où chaque boisson de marque arrive dans l'avion (dates approchées, à affiner).
-/// Les plats congolais, eux, sont servis à toutes les époques.
-const drinkSince = <String, double>{
-  'Heineken': 1987,
-  'Castel': 1990,
-  'Amarula': 1989,
-  'Vitalo': 1985,
-  'Turbo King': 2000,
-  'Tembo': 2000,
-  'Bavaria': 2005,
-  'Nkoyi': 2010,
-};
-
-/// Seulement ce qui existait cette année-là.
-List<String> inStoreAt(List<String> items, double year) => [
-  for (final d in items)
-    if (year >= (drinkSince[d] ?? 0)) d,
 ];
 
 /// Les photos du menu (assets/meals).
@@ -573,28 +551,10 @@ const mealPhotos = <String, String>{
   'Dindon': 'dindon.jpg',
   'Ntaba': 'ntaba.jpg',
   'Liboke': 'liboke.jpg',
-  'Eau': 'eau.jpg',
-  'Vitalo': 'vitalo.jpg',
-  'Bavaria': 'bavaria.jpg',
-  'Primus': 'primus.jpg',
-  'Turbo King': 'turbo.jpg',
-  'Castel': 'castel.jpg',
-  'Heineken': 'heineken.jpg',
-  'Nkoyi': 'nkoyi.jpg',
-  'Tembo': 'tembo.jpg',
-  'Fanta': 'fanta.jpg',
-  'Coca-Cola': 'coca.jpg',
-  'Amarula': 'amarula.jpg',
-  'Chivas': 'chivas.jpg',
-  'Red Label': 'redlabel.jpg',
-  'Jameson': 'jameson.jpg',
 };
 
 const mealPhotoCredits =
-    "Tshaka Madesu (Beans ＆ cassava leaves stew), OussamaHamama (CC BY-SA 4.0) · Bière Nkoyi, Serein (CC BY-SA 3.0) · Tembo- Congolese local beer, Rahul Tilak (CC BY-SA 4.0) · Fanta Orange Glass Bottle, Ayakln (CC BY-SA 4.0) · Coca-Cola glass bottle, Oleg Yunakov (CC BY-SA 4.0) · Chivas regal 12yo, Keeezawa (CC BY-SA 4.0) · Johnnie Walker Red Label, kallerna (CC BY-SA 3.0) · Jameson Irish Whiskey, Datenralfi (CC BY-SA 3.0 de)";
-
-/// Le prix d'un verre : les liqueurs rapportent plus que les sucrés.
-int drinkPrice(String drink) => mealSpirits.contains(drink) ? 60 : (mealBeers.contains(drink) ? 25 : 15);
+    "Tshaka Madesu (Beans ＆ cassava leaves stew), OussamaHamama (CC BY-SA 4.0)";
 
 /// Les chansons des moments : le jeu joue le fichier s'il est dans assets/audio,
 /// une fois les droits obtenus. Sans fichier, le moment reste silencieux.

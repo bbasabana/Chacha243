@@ -59,3 +59,8 @@ app.*.map.json
 # Réglages locaux des outils
 /.claude/
 /originaux/
+
+# Essais de moteur 3D, gardés en local
+/vol3d/jeu/
+/android/build/
+__pycache__/

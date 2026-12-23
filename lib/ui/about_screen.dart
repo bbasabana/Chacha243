@@ -12,7 +12,7 @@ import 'glass.dart';
 import 'share_card.dart';
 import 'soft_dialog.dart';
 
-/// À propos de Chacha243, et comment soutenir le projet.
+/// À propos de Chacha243 : le jeu, son concepteur, inviter un ami, noter, proposer une photo.
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
 
@@ -27,8 +27,6 @@ class AboutScreen extends StatefulWidget {
   /// Le magasin du téléphone : l'App Store sur iPhone, Google Play ailleurs.
   static String get storeName => defaultTargetPlatform == TargetPlatform.iOS ? 'App Store' : 'Google Play';
 
-  /// Le lien de don Stripe : le tableau de bord montre qui a donné, grâce à l'identifiant du pilote.
-  static const donateUrl = 'https://donate.stripe.com/dRmeVebRTcK35ct0dlcbC00';
   static String get storeUrl => defaultTargetPlatform == TargetPlatform.iOS ? appStoreUrl : playUrl;
 
   /// L'adresse de contact, aussi donnée à l'App Store.
@@ -38,40 +36,8 @@ class AboutScreen extends StatefulWidget {
   static const firstVersionUrl = 'https://apkpure.com/chacha-243/com.overlookdev.BalloonDefense';
 }
 
-class _AboutScreenState extends State<AboutScreen> with WidgetsBindingObserver {
-  /// Le pilote vient d'ouvrir le lien de don : au retour, on regarde si le paiement est arrivé.
-  bool _donating = false;
+class _AboutScreenState extends State<AboutScreen> {
   final _code = Telemetry.pilotCode();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _donating) _waitForGift();
-  }
-
-  /// Le paiement met quelques secondes à arriver : on regarde six fois, puis on remercie.
-  Future<void> _waitForGift() async {
-    for (var i = 0; i < 6; i++) {
-      if (!mounted) return;
-      if (await Telemetry.newGift()) {
-        _donating = false;
-        if (mounted) await showGiftThanks(context);
-        return;
-      }
-      await Future<void>.delayed(const Duration(seconds: 4));
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +95,7 @@ class _AboutScreenState extends State<AboutScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(width: 14),
                     const Text(
-                      'À propos · Soutenir',
+                      'À propos',
                       style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
                     ),
                   ],
@@ -179,9 +145,9 @@ class _AboutScreenState extends State<AboutScreen> with WidgetsBindingObserver {
                           ),
                         ],
                       ]),
-                      section('Soutenir le projet', [
+                      section('Participer', [
                         const Text(
-                          'Le jeu est fait pour les élèves, les familles et la diaspora. Tu peux nous aider :',
+                          'Le jeu est fait pour les élèves, les familles et la diaspora. Fais-le connaître :',
                           style: body,
                         ),
                         const SizedBox(height: 10),
@@ -214,26 +180,6 @@ class _AboutScreenState extends State<AboutScreen> with WidgetsBindingObserver {
                                 ],
                               ),
                             ),
-                            if (!appStoreRules)
-                              GlassButton(
-                                onTap: () async {
-                                  var url = AboutScreen.donateUrl;
-                                  try {
-                                    url = '${AboutScreen.donateUrl}?client_reference_id=${await Telemetry.playerId()}';
-                                  } catch (_) {}
-                                  _donating = true;
-                                  final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-                                  if (!ok) copy(AboutScreen.donateUrl, 'Lien copié');
-                                },
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.volunteer_activism_rounded, color: Colors.white, size: 18),
-                                    SizedBox(width: 8),
-                                    Text('Faire un don', style: TextStyle(fontSize: 15)),
-                                  ],
-                                ),
-                              ),
                             GlassButton(
                               // Une date, une photo ou une chanson : elle arrive dans le tableau de bord.
                               onTap: () => showDialog<void>(context: context, builder: (_) => const _ProposalDialog()),
@@ -351,21 +297,6 @@ class _AboutScreenState extends State<AboutScreen> with WidgetsBindingObserver {
     );
   }
 }
-
-/// Le remerciement après un don : en lingala, avec un emoji de merci.
-Future<void> showGiftThanks(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (_) => SoftDialog(
-    title: 'Matondo mingi ! 🙏',
-    actions: [SoftButton('Ee, matondi', onTap: () => Navigator.of(context).pop())],
-    children: [
-      Text(
-        'Matondo mingi mpo na lisungi na yo. Tosepeli 🙏',
-        style: TextStyle(color: Colors.white.withValues(alpha: 0.92), fontSize: 16, height: 1.4),
-      ),
-    ],
-  ),
-);
 
 /// Les notes en lingala : de une à cinq étoiles, chacune avec son mot.
 const _ratingWords = <String>['Na leli', 'Eza bien, kasi…', 'Eza malamu', 'Kitoko', 'Kitoko makasi'];

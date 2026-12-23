@@ -50,7 +50,8 @@ void main() {
     }
     expect(g.phase, FlightPhase.ready, reason: 'on attend la fin de l\'embarquement');
     expect(g.passengers, greaterThan(0));
-    for (var i = 0; i < 480; i++) {
+    // Le bus arrive, les passagers montent l'escalier : l'embarquement dure treize secondes.
+    for (var i = 0; i < 840; i++) {
       g.update(1 / 60);
     }
     expect(g.phase, isNot(FlightPhase.ready));
@@ -174,15 +175,15 @@ void main() {
     int at(String what) => seen.indexWhere((x) => x.contains(what));
     expect(at('étape Le Congo prend son indépendance'), greaterThanOrEqualTo(0));
     expect(
-      at("cabine Les passagers ont mis leurs ceintures"),
+      at("cabine Ceintures bouclées"),
       greaterThan(at('étape Le Congo prend son indépendance')),
     );
-    expect(at('zone Sécession du Katanga'), greaterThan(at('cabine Les passagers ont mis leurs ceintures')));
+    expect(at('zone Sécession du Katanga'), greaterThan(at('cabine Ceintures bouclées')));
     // Les ceintures ne se demandent qu'une fois avant la première guerre.
-    expect(seen.where((x) => x.contains("cabine Les passagers ont mis leurs ceintures")).length, 1);
+    expect(seen.where((x) => x.contains("cabine Ceintures bouclées")).length, 1);
     // Rien sur le Katanga avant la fin de l'Indépendance, et la guerre arrive vers une minute.
     final katanga = seen.indexWhere((x) => x.contains('Katanga'));
-    expect(katanga, greaterThan(at('cabine Les passagers ont mis leurs ceintures')));
+    expect(katanga, greaterThan(at('cabine Ceintures bouclées')));
     int secondsOf(int i) => int.parse(seen[i].split('· ').last.split(' ').first);
     expect(secondsOf(katanga), lessThanOrEqualTo(120));
     // Quand les passagers parlent, rien d'autre : ils arrivent après les ceintures, avant la guerre.
@@ -715,15 +716,14 @@ void main() {
   test('le chariot du repas change à chaque fois : autre ordre, parfois peu de plats, parfois beaucoup', () {
     final menus = [for (var i = 0; i < 40; i++) ChachaGame.mealMenu()];
     for (var i = 1; i < menus.length; i++) {
-      expect(menus[i].$1.take(3).join(), isNot(menus[i - 1].$1.take(3).join()), reason: 'pas deux fois le même');
+      expect(menus[i].take(3).join(), isNot(menus[i - 1].take(3).join()), reason: 'pas deux fois le même');
     }
-    for (final (food, drinks) in menus) {
+    for (final food in menus) {
       expect(food.any(mealBases.contains), isTrue, reason: 'toujours un accompagnement');
-      expect(drinks.first, 'Eau');
       expect(food.toSet(), hasLength(food.length));
     }
-    expect(menus.any((m) => m.$1.length <= 5), isTrue, reason: 'un petit chariot');
-    expect(menus.any((m) => m.$1.length >= 9), isTrue, reason: 'un grand chariot');
+    expect(menus.any((m) => m.length <= 5), isTrue, reason: 'un petit chariot');
+    expect(menus.any((m) => m.length >= 9), isTrue, reason: 'un grand chariot');
   });
 
   test(
@@ -1023,7 +1023,7 @@ void main() {
       if (m.canRefuse) {
         g.refuseMeal();
       } else {
-        g.serveMeal('Fufu', 'Poisson grillé', ['Fanta']);
+        g.serveMeal('Fufu', 'Poisson grillé');
       }
     });
     g.radio.addListener(() => g.radio.value != null ? said.add(g.radio.value!.lingala) : null);

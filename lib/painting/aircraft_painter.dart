@@ -49,6 +49,120 @@ class AircraftPainter {
     canvas.restore();
   }
 
+  // ------------------------------------------------------------- pour la 3D
+
+  static bool _miroir = false;
+
+  /// La peinture à plat d'une compagnie, posée ensuite sur l'avion en 3D : les deux flancs et la dérive (le nom se lit
+  /// des deux côtés), le dessus des ailes, puis la palette des capots et du métal. L'image mesure 100 × 100 unités.
+  static void peinture(Canvas canvas, AircraftType t, Livery livery) {
+    final l = t.livery ?? livery, h = t.bodyHeight / 2;
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 100, 100), Paint()..color = l.body);
+    for (final (axe, miroir) in const [(32.0, false), (72.0, true)]) {
+      _miroir = miroir;
+      canvas.save();
+      canvas.clipRect(Rect.fromLTRB(0, axe - 32, 100, axe + 8));
+      canvas.translate(0, axe);
+      canvas.drawRect(const Rect.fromLTRB(0, -32, 100, 8), Paint()..color = l.tail);
+      _drawTail(canvas, t, h, l);
+      final top = t.hump ? -h * 1.8 : -h * 1.01;
+      canvas.save();
+      canvas.clipPath(
+        t.hump
+            ? (Path()
+                ..addRect(Rect.fromLTRB(0, -h * 1.01, 100, h * 1.1))
+                ..addRect(Rect.fromLTRB(56, top, 100, 0)))
+            : (Path()..addRect(Rect.fromLTRB(0, top, 100, h * 1.1))),
+      );
+      canvas.drawRect(
+        Rect.fromLTRB(0, top, 100, h * 1.1),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [l.body, l.body, l.belly, l.belly],
+            stops: const [0, 0.62, 0.8, 1],
+          ).createShader(Rect.fromLTRB(0, -h, 100, h)),
+      );
+      canvas.drawRect(Rect.fromLTRB(0, h * 0.02, 100, h * 0.2), Paint()..color = l.stripe);
+      canvas.drawRect(Rect.fromLTRB(0, h * 0.26, 100, h * 0.36), Paint()..color = l.stripe2);
+      if (l.nose != null) {
+        final y0 = top - 1;
+        Path biais(double a, double b) => Path()
+          ..moveTo(a, y0)
+          ..lineTo(b, y0)
+          ..lineTo(b > 100 ? b : b - 10, h + 1)
+          ..lineTo(a - 10, h + 1)
+          ..close();
+        canvas.drawPath(biais(66, 101), Paint()..color = l.nose!);
+        canvas.drawPath(biais(63.2, 66), Paint()..color = ChachaColors.red);
+        canvas.drawPath(biais(62.2, 63.2), Paint()..color = ChachaColors.yellow);
+      }
+      if (l.word != null) {
+        final size = l.wordSize * 0.78;
+        _paintWord(canvas, l.word!, l.wordX, -h * 0.5, size, l.wordColor, serif: l.wordSerif, weight: FontWeight.w900);
+        if (l.wordSub != null) {
+          _paintWord(canvas, l.wordSub!, l.wordX - 27, -h * 0.55, size * 0.4, l.wordColor, weight: FontWeight.w800, spacing: 0.5);
+        }
+      }
+      if (l.fuselageFlag case final flag?) {
+        final r = Rect.fromLTWH(20, -h * 0.05, 3.6, 2.4);
+        FlagPainter.paintFlag(canvas, r, flag);
+      }
+      _drawWindows(canvas, t, h, vitres: false);
+      // Les tôles du fuselage : à peine visibles, comme sur un vrai avion.
+      final tole = Paint()
+        ..color = const Color(0x14001433)
+        ..strokeWidth = 0.09;
+      for (var x = 14.0; x < 92; x += 6.5) {
+        canvas.drawLine(Offset(x, top), Offset(x, h), tole);
+      }
+      canvas.drawLine(Offset(8, -h * 0.72), Offset(92, -h * 0.72), tole);
+      canvas.drawLine(Offset(8, h * 0.55), Offset(92, h * 0.55), tole);
+      canvas.restore();
+      canvas.restore();
+    }
+    _miroir = false;
+    // Le dessus et le dessous des ailes : métal clair, bord d'attaque poli, volets, ailerons et spoilers.
+    canvas.save();
+    canvas.translate(0, 81);
+    const metal = Color(0xFFC3CAD3), dessous = Color(0xFFAAB2BD);
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 60, 9.2), Paint()..color = metal);
+    canvas.drawRect(const Rect.fromLTWH(0, 9.2, 60, 9.8), Paint()..color = dessous);
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 60, 1.2), Paint()..color = const Color(0xFFE6EBF1));
+    final trait = Paint()
+      ..color = const Color(0x5A28323F)
+      ..strokeWidth = 0.14;
+    canvas.drawLine(const Offset(0, 1.2), const Offset(60, 1.2), trait);
+    canvas.drawLine(const Offset(0, 6.4), const Offset(60, 6.4), trait..strokeWidth = 0.22);
+    canvas.drawLine(const Offset(3, 5.2), const Offset(27, 5.2), trait..strokeWidth = 0.12);
+    for (final x in const [9.0, 15.0, 21.0, 27.0, 38.0, 41.0, 54.0]) {
+      canvas.drawLine(Offset(x, x < 28 ? 5.2 : 6.4), Offset(x, 9.0), trait);
+    }
+    for (var x = 5.0; x < 60; x += 7) {
+      canvas.drawLine(Offset(x, 1.2), Offset(x, 6.4), Paint()..color = const Color(0x1628323F)..strokeWidth = 0.1);
+    }
+    canvas.restore();
+    // La palette, dans l'ordre attendu par les modèles.
+    final palette = [
+      l.body,
+      l.belly,
+      l.engine ?? const Color(0xFFECEFF3),
+      const Color(0xFFB9C0C9),
+      const Color(0xFF14171C),
+      const Color(0xFF0C1626),
+      ChachaColors.yellow,
+      l.tail,
+      const Color(0xFF17181A),
+      const Color(0xFFE3E8EE),
+      const Color(0xFFE02020),
+      const Color(0xFF20C050),
+    ];
+    for (final (i, c) in palette.indexed) {
+      canvas.drawRect(Rect.fromLTWH(61 + (i % 6) * 6.0, 80 + (i ~/ 6) * 8.0, 6, 8), Paint()..color = c);
+    }
+  }
+
   // ---------------------------------------------------------------- fuselage
 
   static Path _bodyPath(AircraftType t, double h) {
@@ -235,12 +349,13 @@ class AircraftPainter {
     );
     canvas.save();
     canvas.translate(x, y);
-    canvas.rotate(angle);
+    if (_miroir) canvas.scale(-1, 1);
+    canvas.rotate(_miroir ? -angle : angle);
     tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
     canvas.restore();
   }
 
-  static void _drawWindows(Canvas canvas, AircraftType t, double h) {
+  static void _drawWindows(Canvas canvas, AircraftType t, double h, {bool vitres = true}) {
     final glass = Paint()..color = const Color(0xFF13284D);
     final shine = Paint()..color = const Color(0x8CBFE0FF);
     final y = -h * 0.3;
@@ -279,6 +394,8 @@ class AircraftPainter {
       RRect.fromRectAndRadius(Rect.fromLTWH(26.0, -h * 0.62, 2.0, h * 1.15), const Radius.circular(0.6)),
       door,
     );
+    // Sur l'avion en 3D, le pare-brise est une vraie vitre du modèle.
+    if (!vitres) return;
     // Cockpit
     final cy = t.hump ? -h * 1.45 : -h * 0.5;
     final cx = t.hump ? 85.5 : 92.0;

@@ -1477,6 +1477,9 @@ abstract final class Boulevard {
     c.restore();
   }
 
+  /// L'affiche d'un match, entière, pour les écrans en 3D.
+  static void affiche(Canvas c, Rect r, (String, String, String) s) => _slide(c, r, 1, s, 3);
+
   static final _texts = <String, TextPainter>{};
 
   static TextPainter _text(String text, double size, Color color) {

@@ -289,6 +289,15 @@ class Ads {
   /// réservées sur son emplacement ; un emplacement libre ne dessine rien.
   /// Avec [motion] (le boulevard Lumumba), l'écran vit : le logo respire, une onde part de lui, un reflet passe,
   /// le point « en direct » clignote et une barre montre le temps qui reste à la marque.
+  /// L'annonce que montre le panneau [index] en ce moment (pour les écrans en 3D).
+  static Ad? annonce(int index, double year, double t) {
+    final ads = _for('p${index % 3 + 1}', year);
+    return ads.isEmpty ? null : ads[((t + index * 1.3) / 5.0).floor() % ads.length];
+  }
+
+  /// L'image d'une annonce, sans son panneau.
+  static void face(Canvas c, Rect r, Ad a) => _content(c, r, a, r.width / 168);
+
   static void board(
     Canvas c,
     Offset base,
@@ -418,11 +427,11 @@ class Ads {
   }
 
   /// Un petit avion qui traverse le ciel en tirant une banderole ; [x] est le nez de l'avion.
-  static void towed(Canvas c, double x, double y, double u, Ad a) {
+  static void towed(Canvas c, double x, double y, double u, Ad a, {bool avion = true}) {
     a._layout(u);
     final plane = Paint()..color = Colors.white;
-    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y - 3.5 * u, 30 * u, 7 * u), Radius.circular(3.5 * u)), plane);
-    c.drawPath(
+    if (avion) c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y - 3.5 * u, 30 * u, 7 * u), Radius.circular(3.5 * u)), plane);
+    if (avion) c.drawPath(
       Path()
         ..moveTo(x + 13 * u, y)
         ..lineTo(x + 20 * u, y + 11 * u)

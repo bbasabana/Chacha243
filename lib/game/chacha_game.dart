@@ -1,23 +1,32 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../trois_d/gpu.dart' as gpu;
+import 'package:vector_math/vector_math.dart' as vm;
 
 import '../data/aircraft_types.dart';
 import '../app_state.dart';
 import '../data/airports.dart';
 import '../data/archive.dart';
 import '../data/cabin_talk.dart';
+import '../data/congo_quiz.dart';
 import '../data/eras.dart';
 import '../data/history_events.dart';
 import '../data/traffic.dart';
 import '../data/war_zones.dart';
 import '../data/window_animals.dart';
 import '../painting/aircraft_painter.dart';
+import '../painting/cockpit.dart';
 import '../painting/flag_painter.dart';
 import '../theme/chacha_colors.dart';
+import '../trois_d/avion.dart';
+import '../trois_d/moteur.dart';
+import '../trois_d/vues.dart';
 import '../ui/flight_cam.dart';
 import 'achievements.dart';
 import 'ads.dart';
@@ -28,6 +37,9 @@ import 'play_games.dart';
 import 'scenery.dart';
 import 'telemetry.dart';
 import 'tilt_control.dart';
+
+part 'scene_3d.dart';
+part 'ville_3d.dart';
 
 enum FlightPhase { ready, rolling, climbing, cruising, approach, ground, crashed, finished }
 
@@ -210,6 +222,9 @@ class Quiz {
   final String? why;
 }
 
+/// L'argent gagné pour une bonne réponse.
+const quizMoney = 1500;
+
 /// Ce qui se passe dans la cabine : le signal des ceintures, ou le service du repas.
 enum CabinMode { beltsAsk, beltsPay, beltsFastening, beltsDone, serving, served }
 
@@ -234,11 +249,10 @@ class MealOffer {
     this.canRefuse = false,
     this.number = 1,
     this.food = const [...mealBases, ...mealDishes],
-    this.drinks = const [...mealSodas, ...mealBeers, ...mealSpirits],
   });
 
   /// Ce que le chariot propose aujourd'hui, dans l'ordre où on le fait glisser : jamais deux fois le même menu.
-  final List<String> food, drinks;
+  final List<String> food;
 
   /// Un petit chariot : on n'a que ça aujourd'hui.
   bool get short => food.length <= 5;
@@ -297,7 +311,7 @@ class MoneySwap {
   String get rate => switch (to) {
     'Z' => '1 zaïre = 1 000 francs',
     'NZ' => '1 nouveau zaïre = 3 millions de zaïres',
-    _ => '1 franc congolais = 100 000 nouveaux zaïres',
+    _ => '1 franc congolais = 100 000 nouveaux zaïres · et une prime de pilote',
   };
 }
 
@@ -584,7 +598,7 @@ class _Flyer {
 }
 
 /// Les épreuves du ciel en temps de paix, à partir de 1975.
-enum _HazardKind { strike, smoke, drone }
+enum _HazardKind { strike, smoke, drone, twister, wall }
 
 /// La foudre sous un nuage noir, une colonne de fumée de feu de brousse, ou un drone.
 class _Hazard {
@@ -747,7 +761,14 @@ class ChachaGame extends FlameGame {
   int _hitCount = 0;
 
   /// Premier missile, deuxième, troisième : chaque fois une autre parole.
-  void _teaseHit() => _tease(Lingala.hits[_hitCount++ % Lingala.hits.length]);
+  void _teaseHit() {
+    _tease(Lingala.hits[_hitCount++ % Lingala.hits.length]);
+    if (_failWhy == 'Missile' && _missileCries < missileTalks.length && _camTalk == null && passengers > 0) {
+      _converse([missileTalks[_missileCries++]], first: true);
+    }
+  }
+
+  int _missileCries = 0;
 
   void _tease(String text) {
     // La même pique encore à l'écran : elle reste, sans se réécrire.
@@ -1129,10 +1150,10 @@ class ChachaGame extends FlameGame {
   double _truckT = -1, _fuelFrom = 0, _fuelTo = 0;
 
   // L'embarquement : la file monte à bord avant le premier décollage, et aux escales de mission.
-  static const _boardTime = 9.0;
+  static const _boardTime = 13.0;
 
   /// La caméra se rapproche de la passerelle pendant que les passagers montent, puis recule.
-  double _boardZoom = 0;
+  double _boardZoom = 0, _escaleZoom = 0;
   bool get boarding => _boardT >= 0 && phase == FlightPhase.ready;
   double _boardT = -1, _boardK = -1;
   int _boardTarget = 0, _boardCount = 0;
@@ -1179,6 +1200,26 @@ class ChachaGame extends FlameGame {
   Airport? _airport;
   int _airportIndex = 0, _takeoffs = 0;
   double _approachT = 0, _approachY0 = 0, _approachSpeed = 0, _prevShift = 0, _climbFrom = 0;
+  /// L'embarquement qui s'achève : quand, où, dans quel sens ; le bus et la passerelle repartent ensuite.
+  double _boardFin = -1e9, _boardX = 0, _boardDernier = 0;
+  bool _boardOut = false;
+
+  /// L'escale : la fin de l'entretien, l'endroit où l'avion s'est garé, et son écart à la piste pendant le grand tour.
+  double _sFin = 4.5, _parkX = 0, _tourZ = 0;
+
+  /// Quand l'avion commence à rouler, et combien de temps dure son tour par la voie de circulation.
+  double get _depart => _sFin + 1 + (_rescue ? 2.5 : 0.0);
+  static const _tourDure = 8.0;
+
+  /// Le cap de l'avion pendant ce tour : un demi-tour, une ligne droite, un autre demi-tour.
+  double get _capTour {
+    final s = _service - _depart;
+    return math.pi * (_smooth((s - 0.9) / 2.6) + _smooth((s - 4.5) / 2.6));
+  }
+
+  /// Sur le boulevard, l'avion a vraiment posé ses roues.
+  bool _surChaussee = false;
+
   double _service = -1, _fuelAtLanding = 0, _conditionAtLanding = 0;
 
   // Passagers, missions, quiz, grands tournants
@@ -1434,6 +1475,7 @@ class ChachaGame extends FlameGame {
 
   @override
   Future<void> onLoad() async {
+    Decor3D.prepare();
     planeX = _w * 0.2;
     planeY = _planeOnGroundY;
     _loadPortraits();
@@ -1539,6 +1581,20 @@ class ChachaGame extends FlameGame {
         _showCard(historyEvents.firstWhere((e) => e.big && e.year >= year - 0.5));
       case 'quiz':
         _askQuiz();
+      case 'tornade' || 'mur':
+        year = 2001.3;
+        _calmUntil = t;
+        _hazards.add(
+          showcase == 'mur'
+              ? _Hazard(_HazardKind.wall, _w * 1.9, _h * 0.46, _h * 0.36, 1)
+              : _Hazard(_HazardKind.twister, _w * 1.9, _h * 0.48, _h * 0.05, 1),
+        );
+      case 'noyade':
+        _riverStart = t - 3;
+        _riverUntil = t + 22;
+        planeY = _h * 0.7;
+        invulnerable = 0;
+        autopilot = false;
       case 'trafic':
         // Pour les captures : un avion étranger déjà dans le ciel, qui va parler.
         _clearStage();
@@ -1554,10 +1610,53 @@ class ChachaGame extends FlameGame {
         _pickups.add(
           _Pickup(_PickupKind.medal, _w * 2.5, _h * 0.7, event: e, label: _label('${e.yearLabel}', 15 * _unit)),
         );
+      case 'dehors' || 'cockpit' || 'cabine' || 'secousse':
+        // Pour les essais : une caméra de vol tout de suite.
+        _clearStage();
+        Decor3D.secousseEssai = showcase == 'secousse' ? 1 : 0;
+        showFlightCam(switch (showcase) {
+          'dehors' => FlightCamKind.exterior,
+          'cockpit' => FlightCamKind.cockpit,
+          _ => FlightCamKind.cabin,
+        });
+      case 'fleuve':
+        _clearStage();
+        _riverStart = t;
+        _riverUntil = t + 22;
+        _nextRiver = t + 120;
       case 'atterrir':
         _clearStage();
         requestLanding();
-      case 'boulevard':
+      case 'luano':
+        _clearStage();
+        _airport = airports[1];
+        _startApproach();
+        _descente = 0;
+        flightCam.value = null;
+      case 'retour':
+        _clearStage();
+        _beginHomecoming();
+      case 'fete':
+        _clearStage();
+        _homeApproach = true;
+        _airport = airports.first;
+        autopilot = false;
+        climb = 0;
+        planeY = _planeOnGroundY;
+        planeX = _w * 0.22;
+        _runwayOrigin = worldX - _runwayStart * _unit - 200 * _unit;
+        _arriveHome();
+      case 'escale':
+        // Pour les essais : l'avion vient de s'arrêter, l'équipe arrive.
+        _clearStage(all: true);
+        _airport = _nearestAirport();
+        climb = 0;
+        gear = 1;
+        groundSpeed = 0;
+        _runwayOrigin = worldX + planeX - _runwayStart * _unit - 300 * _unit;
+        _setPhase(FlightPhase.ground);
+        _service = -1;
+      case 'boulevard' || 'rue':
         // Pour les captures et les essais : la descente sur le boulevard commence tout de suite.
         _bForce = true;
       case 'crash' || 'fauche':
@@ -1573,15 +1672,29 @@ class ChachaGame extends FlameGame {
         }
       case 'plein':
         // Pour les captures : le camion-citerne au milieu du plein.
+        fuel = 30;
         buyFuel();
         if (_truckT >= 0) _truckT = _truckIn + _truckPlug;
+      case 'orage':
+        // Pour les essais : un orage tout de suite.
+        stormUntil = year + 0.8;
+        _nextStorm = 0;
+      case 'chute':
+        // Pour les essais : l'avion touché, qui tombe en feu.
+        autopilot = false;
+        _failWhy = 'Missile';
+        lives = 0;
+        _setPhase(FlightPhase.crashed);
       case 'repas':
         _offerMeal();
       case 'ceintures':
+        _clearStage(all: true);
+        _beltsFastened = false;
+        _beltsQueuedAt = -1000;
         _askBelts('Turbulences droit devant : la sécurité s\'en charge');
       case 'service':
         _clearStage();
-        serveMeal('Fufu', 'Poisson grillé', ['Primus', 'Fanta', 'Jameson']);
+        serveMeal('Fufu', 'Poisson grillé');
     }
     _pushHud();
   }
@@ -2138,7 +2251,7 @@ class ChachaGame extends FlameGame {
   double _pending = 0;
 
   /// Mesure du temps passé par image (vol de test lancé avec --dart-define=BENCH=…).
-  static const bench = String.fromEnvironment('BENCH');
+  static String bench = const String.fromEnvironment('BENCH');
   final _sw = Stopwatch();
   int _benchFrames = 0, _benchUpdate = 0, _benchRender = 0;
   double _benchT = 0;
@@ -2202,7 +2315,7 @@ class ChachaGame extends FlameGame {
     // Elle coupe tout de suite si quelque chose arrive dans le ciel ou à l'écran.
     if (flightCam.value != null) {
       _flightCamWait += dt;
-      if (_flightCamWait > FlightCam.seconds || _flightCamCut) closeFlightCam();
+      if (_flightCamWait > flightCam.value!.duree || _flightCamCut) closeFlightCam();
     }
     // Une étape arrive : le vol ralentit jusqu'à l'arrêt. Après « Continuer », il reprend sa vitesse en douceur.
     if (phase == FlightPhase.crashed) _pauseComing = null;
@@ -2227,10 +2340,7 @@ class ChachaGame extends FlameGame {
     }
     if (meal.value != null) {
       if (autopilot && showcase != 'repas' && (_mealWait += dt) > 1.2) {
-        serveMeal(mealBases[_rng.nextInt(mealBases.length)], mealDishes[_rng.nextInt(mealDishes.length)], [
-          mealBeers.first,
-          mealSodas.last,
-        ]);
+        serveMeal(mealBases[_rng.nextInt(mealBases.length)], mealDishes[_rng.nextInt(mealDishes.length)]);
       }
       return;
     }
@@ -2255,6 +2365,7 @@ class ChachaGame extends FlameGame {
     if (taunt.value != null && t >= _tauntUntil) taunt.value = null;
     if (shout.value != null && (t >= _shoutUntil || phase != FlightPhase.cruising)) shout.value = null;
     _boardZoom += ((boarding && _boardK < 0.93 ? 1 : 0) - _boardZoom) * math.min(1, dt * 2.2);
+    _escaleZoom += ((phase == FlightPhase.ground && _service >= 0 && _service < _depart + _tourDure - 1.5 ? 1 : 0) - _escaleZoom) * math.min(1, dt * 1.6);
     // Dans le nuage, rien ne touche l'avion : on lit sans avoir à esquiver.
     if (_reading) invulnerable = math.max(invulnerable, 0.4);
     _cloudVeil += ((_reading ? 1 : 0) - _cloudVeil) * math.min(1, dt * 2.5);
@@ -2331,7 +2442,7 @@ class ChachaGame extends FlameGame {
           _smoke(dt);
         } else {
           // L'avion pique du nez, tombe en fumant, puis s'écrase en bas de l'écran.
-          vy += _h * 0.9 * dt;
+          vy = _drowned ? _h * 0.10 : vy + _h * 0.9 * dt;
           planeY += vy * dt;
           pitch = math.min(0.75, pitch + dt * 0.5);
           worldX += groundSpeed * dt * 0.6;
@@ -2435,6 +2546,11 @@ class ChachaGame extends FlameGame {
       if (blind || !c.storm || c.x < planeX - c.r || c.x > planeX + 420 * _unit) continue;
       if ((y - c.y).abs() < c.r * 2.4) y = c.y + (planeY > c.y ? 1 : -1) * c.r * 2.6;
     }
+    for (final z in _hazards) {
+      if (blind || z.x < planeX - 80 * _unit || z.x > planeX + 420 * _unit) continue;
+      if (z.kind == _HazardKind.wall) y = _wallGap(z);
+      if (z.kind == _HazardKind.twister) y = math.max(y, _twisterTip(z) + 50 * _unit);
+    }
     for (final b in _bubbles) {
       if (blind || b.x < planeX - b.r || b.x > planeX + 420 * _unit) continue;
       if ((y - b.y).abs() < b.r * 1.5) y = b.y + (planeY > b.y ? 1 : -1) * b.r * 1.7;
@@ -2465,7 +2581,7 @@ class ChachaGame extends FlameGame {
     }
     // Le volcan en éruption : on monte. Le grand fleuve : on reste au-dessus de l'eau.
     if (_volcanoDanger) y = math.min(y, _h * 0.3);
-    if (t < _riverUntil) y = math.min(y, _h * 0.6);
+    if (t < _riverUntil) y = math.min(y, _h * 0.56);
     touchTarget = _apTarget = Offset(_w * 0.26, y.clamp(_h * 0.14, _h * 0.86));
   }
 
@@ -2706,6 +2822,9 @@ class ChachaGame extends FlameGame {
         quizNow) {
       quizNow = false;
       _askQuiz();
+    }
+    if (calm && t >= _nextCongo && _bonusT < 0 && _skyFree && !_eventSoon && !_boulevardSoon && !_offerPending && year >= 1961 && year < 2026.5 && !_offRecord) {
+      _askCongo();
     }
     // Le kit attend que la fiche d'histoire soit lue : on n'apprend pas en esquivant.
     if (t >= _nextKit &&
@@ -3111,7 +3230,7 @@ class ChachaGame extends FlameGame {
 
   /// Une arche, vue un peu de côté : la moitié du fond passe derrière l'avion, celle de devant par-dessus.
   /// Un tube épais aux couleurs du drapeau, un liseré d'or, un reflet ; traversée, elle grandit et s'efface.
-  void _drawRing(Canvas canvas, _Ring r, {required bool front}) {
+  void _drawRing(Canvas canvas, _Ring r, {required bool front, bool texteSeul = false}) {
     final pass = r.at < 0 ? 0.0 : ((t - r.at) / 0.45).clamp(0.0, 1.0);
     if (pass >= 1) return;
     final grow = 1 + 0.55 * Curves.easeOut.transform(pass);
@@ -3127,6 +3246,8 @@ class ChachaGame extends FlameGame {
     final start = front ? -math.pi / 2 : math.pi / 2;
     final w = 17 * _unit;
     Color a(Color k, [double o = 1]) => k.withValues(alpha: k.a * o * fade);
+    if (texteSeul && r.done) return;
+    if (!texteSeul) {
     if (!front) {
       // Un halo derrière l'arche : on voit de loin où passer.
       canvas.drawOval(
@@ -3158,6 +3279,7 @@ class ChachaGame extends FlameGame {
       final p = c + Offset(math.cos(ang) * (rx + w * 0.7), math.sin(ang) * (ry + w * 0.7));
       canvas.drawCircle(p, 2.6 * _unit, Paint()..color = Colors.white);
       canvas.drawCircle(p, 5.5 * _unit, Paint()..color = ChachaColors.yellow.withValues(alpha: 0.35));
+    }
     }
     // L'étiquette du jour, sur le côté de l'arche.
     final label = r.label ??= TextPainter(
@@ -3380,7 +3502,8 @@ class ChachaGame extends FlameGame {
       ];
       final types = [
         for (final ty in aircraftTypes)
-          if (ty.fliesIn(year)) ty,
+          // Un avion qui a sa propre peinture (Hewa Bora, LAC) ne vole pas pour une autre compagnie.
+          if (ty.fliesIn(year) && ty.livery == null) ty,
       ];
       if (open.isNotEmpty && types.isNotEmpty) {
         final a = open[_rng.nextInt(open.length)];
@@ -4071,6 +4194,7 @@ class ChachaGame extends FlameGame {
   /// La file des passagers, bagages à la main ou au dos, de l'enregistrement jusqu'à la porte.
   void _drawBoarding(Canvas canvas) {
     if (_boardK < 0 || _boardK >= 1 || (phase != FlightPhase.ready && phase != FlightPhase.ground)) return;
+    final en3D = _d3 != null;
     final length = planeLength, u = length * 0.105;
     final door = Offset(planeX + length * 0.3, planeY + type.bodyHeight * length / 100 * 0.12);
     final base = groundY + u * 0.3;
@@ -4081,6 +4205,7 @@ class ChachaGame extends FlameGame {
     final gap = u * 1.12, queue = (people - 1) * gap;
     final leaving = phase == FlightPhase.ground && _stopPurpose == 2;
 
+    if (!en3D) {
     // Un point de l'avion (0 à 100 de la queue au nez, en hauteur depuis l'axe du fuselage) sur l'écran.
     Offset local(double x, double y) => Offset(planeX - length / 2 + x * length / 100, planeY + y * length / 100);
     final hh = type.bodyHeight / 2;
@@ -4151,10 +4276,11 @@ class ChachaGame extends FlameGame {
       _drawTraveller(canvas, at, u, i + crowd * 5, leaving, shadow: d >= stair);
       if (fade < 1) canvas.restore();
     }
+    }
 
     final done = (_boardCount * _boardK).round();
     final title = _label('${leaving ? 'Débarquement' : 'Embarquement'} · $done / $_boardCount passagers', u * 0.26);
-    final at = Offset(foot.dx + u * 0.2, base - u * 2.2);
+    final at = en3D ? Offset(planeX + length * 0.56, base - length * 0.235) : Offset(foot.dx + u * 0.2, base - u * 2.2);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(at.dx - u * 0.18, at.dy - u * 0.08, title.width + u * 0.36, title.height + u * 0.16),
@@ -5212,7 +5338,17 @@ class ChachaGame extends FlameGame {
     }
   }
 
+  /// Où est le camion du plein pour la 3D : sa place, vers où il est tourné, et combien il avance vers nous.
+  (double, double, double)? _camion;
+
+  /// D'où sort le tuyau sur l'écran, en 3D.
+  Offset? _enrouleur;
+
+  /// Le niveau du fleuve à l'écran 3D et combien on le voit : les nuages bas s'écartent au-dessus de l'eau.
+  (double, double)? _eau;
+
   void _drawTruck(Canvas canvas) {
+    _camion = null;
     if (_truckT < 0 || phase != FlightPhase.ready) return;
     final u = _unit, len = planeLength * 0.42, h = len * 0.42;
     final stop = planeX + planeLength * 0.42;
@@ -5247,7 +5383,7 @@ class ChachaGame extends FlameGame {
     // Le tuyau : il sort de l'enrouleur, rejoint l'aile, et le kérosène ambré y coule en continu.
     if (_truckT >= _truckIn && _truckT < out0 + 0.4) {
       final plug = ((_truckT - _truckIn) / _truckPlug).clamp(0.0, 1.0);
-      final a = Offset(x - len * 0.08, base - h * 0.42);
+      final a = (_d3 != null ? _enrouleur : null) ?? Offset(x - len * 0.08, base - h * 0.42);
       final b = Offset(planeX + planeLength * 0.05, planeY + planeLength * 0.04);
       final end = Offset.lerp(a, b, plug)!;
       final mid = Offset((a.dx + end.dx) / 2, math.max(a.dy, end.dy) + 18 * u);
@@ -5298,6 +5434,10 @@ class ChachaGame extends FlameGame {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
         );
       }
+    }
+    if (_d3 != null) {
+      _camion = (x, math.acos(facing.clamp(-1.0, 1.0)), lift);
+      return;
     }
     canvas.save();
     canvas.translate(x, base);
@@ -5726,6 +5866,33 @@ class ChachaGame extends FlameGame {
     // La piste commence sous l'avion juste avant la fin de la descente.
     _runwayOrigin = worldX + _approachSpeed * (_aerialTime + _glideTime * 0.84) + _w * 0.22 - _runwayStart * _unit;
     _setPhase(FlightPhase.approach);
+    if (!autopilot || showcase == 'atterrir' || showcase == 'retour') _parleDescente();
+  }
+
+  /// Le temps qu'il reste au plan du cockpit, juste avant la descente : l'avion tient sa ligne pendant ce temps.
+  double _descente = 0;
+
+  /// Avant de descendre, on entre dans le cockpit : le commandant, le copilote et la tour se parlent.
+  /// Le 30 juin 2027, un autre avion se pose d'abord : on patiente, puis la piste est à nous.
+  void _parleDescente() {
+    final city = _airport!.cityAt(year), nom = _airport!.nameAt(year);
+    final lines = _homeApproach
+        ? const [
+            TalkLine('Tour de Kinshasa', 'Chacha 243, zela moke !', 'Veuillez patienter : un autre avion atterrit devant vous.'),
+            TalkLine('Copilote', 'Mpepo ya Ethiopian ezali kokita liboso.', 'L\'avion d\'Ethiopian descend en premier.'),
+            TalkLine('Tour de Kinshasa', 'Nzela efungwami. Boya malamu na ndako !', 'La piste est libre, vous pouvez atterrir. Bienvenue à la maison !'),
+          ]
+        : [
+            TalkLine('Commandant', [
+              'Tokomi pene. Tokita malembe.',
+              'Bana mboka, tokokita sikoyo.',
+              'Bopesa ngai nzela, tokokita.',
+            ][_flightCamCount % 3], 'Nous approchons de $city. On descend vers l\'aéroport${nom == city ? '' : ' de $nom'}.'),
+            const TalkLine('Copilote', 'Makolo ya mpepo ebimi. Nionso malamu !', 'Le train est sorti. Tout est en ordre !'),
+          ];
+    final duree = lines.length * 3.0 + 0.8;
+    _descente = duree;
+    showFlightCam(FlightCamKind.cockpit, lines: lines, duree: duree, vers: _airport);
   }
 
   void declineStopover() {
@@ -5777,6 +5944,14 @@ class ChachaGame extends FlameGame {
   bool _earlySaid = false;
 
   void _approach(double dt) {
+    if (_descente > 0) {
+      _descente -= dt;
+      worldX += _approachSpeed * dt;
+      _runwayOrigin += _approachSpeed * dt;
+      vy = 0;
+      pitch += (0.03 - pitch) * math.min(1, dt * 3);
+      return;
+    }
     _approachT += dt;
     worldX += _approachSpeed * dt;
     groundSpeed = _approachSpeed;
@@ -6031,12 +6206,13 @@ class ChachaGame extends FlameGame {
   /// La caméra de la cabine passe un instant, sans bulles de conversation : le pilote garde les yeux sur le ciel.
   void _converse(List<TalkLine> lines, {bool first = false}) => _cue(
     () {
-      _camTalk = lines.take(1).toList();
+      // Un dialogue à trois voix passe en entier ; les autres laissent une seule phrase.
+      _camTalk = lines.length >= 3 ? lines : lines.take(1).toList();
       _camLine = 0;
       _camFrom = _rng.nextInt(12);
       _showCameraLine();
     },
-    7,
+    lines.length >= 3 ? 5.5 * lines.length : 7,
     hide: () {
       _camTalk = null;
       cabinCamera.value = null;
@@ -6174,20 +6350,34 @@ class ChachaGame extends FlameGame {
     }
     if (flightCamHeldBy != null) return;
     _nextFlightCam = t + 110 + _rng.nextDouble() * 50;
-    showFlightCam(FlightCamKind.values[_flightCamCount % FlightCamKind.values.length]);
+    // La cabine n'existe qu'en 3D.
+    final vues = _d3 != null ? FlightCamKind.values : FlightCamKind.values.sublist(0, 3);
+    showFlightCam(vues[_flightCamCount % vues.length]);
+  }
+
+  /// Depuis quand la caméra est ouverte (temps réel).
+  final _camDepuis = Stopwatch();
+
+  /// Une vue remplit l'écran : inutile de dessiner le ciel en 3D dessous, le téléphone respire.
+  bool get _toutCouvert {
+    final ms = _camDepuis.elapsedMilliseconds;
+    return flightCam.value != null && ms > 700 && ms < FlightCam.seconds * 1000 - 900 || _cockpitZoom > 0.95;
   }
 
   /// Ouvre une caméra de vol tout de suite.
-  void showFlightCam(FlightCamKind kind) {
+  void showFlightCam(FlightCamKind kind, {List<TalkLine> lines = const [], double duree = FlightCam.seconds, Airport? vers}) {
     final m = mission.value;
     final from = _legFrom ?? airports.first;
-    var to = m == null ? null : (m.boarded ? m.to : m.from);
-    if (to == null || to == from) {
+    var to = vers ?? (m == null ? null : (m.boarded ? m.to : m.from));
+    if (vers == null && (to == null || to == from)) {
       final open = [for (final a in airports) if (a.openAt(year) && a != from) a];
       to = open[(_flightCamCount * 5 + year.floor()) % open.length];
     }
     final h = hud.value;
     final minutes = math.max(3, ((t - _cruiseSince) / 4 + 6).round());
+    _camDepuis
+      ..reset()
+      ..start();
     flightCam.value = FlightCam(
       kind: kind,
       type: type,
@@ -6197,11 +6387,14 @@ class ChachaGame extends FlameGame {
       altitude: math.max(h?.altitude ?? 33000, 24000),
       speedKmh: math.max(h?.speedKmh ?? 820, 380),
       from: from,
-      to: to,
+      to: to!,
+      lines: lines,
+      duree: duree,
       progress: (0.2 + ((t - _cruiseSince) / 600)).clamp(0.2, 0.85),
       minutes: minutes,
       // Le ciel du jeu est celui du jour pendant la croisière : le poste de pilotage aussi.
       night: false,
+      fill: passengers / math.max(1, type.seats),
     );
     // Pendant le plan, rien de nouveau n'arrive dans le ciel : pas d'oiseaux, pas d'orage, pas de danger.
     final quiet = t + FlightCam.seconds + 3;
@@ -6214,7 +6407,8 @@ class ChachaGame extends FlameGame {
 
   /// Ce qui coupe la caméra : un danger, une fiche, un message, la fin de la croisière.
   bool get _flightCamCut =>
-      phase != FlightPhase.cruising ||
+      _descente <= 0 &&
+      (phase != FlightPhase.cruising ||
       _zone != null ||
       _jets.isNotEmpty ||
       _hazards.isNotEmpty ||
@@ -6227,7 +6421,7 @@ class ChachaGame extends FlameGame {
       meal.value != null ||
       turningPoint.value != null ||
       cabin.value != null ||
-      _pickups.any((p) => p.event != null);
+      _pickups.any((p) => p.event != null));
 
   /// Retour à la vue habituelle : le vol n'a jamais cessé.
   void closeFlightCam() {
@@ -6276,6 +6470,11 @@ class ChachaGame extends FlameGame {
       worldX += groundSpeed * dt;
       if (groundSpeed == 0) {
         _service = 0;
+        _parkX = worldX;
+        _tourZ = 0;
+        final m = mission.value;
+        // Le temps que le bus dépose tout le monde et que chacun monte l'escalier.
+        _sFin = m != null && (_stopPurpose == 2 || (_stopPurpose == 1 && !m.boarded)) ? 10.5 : 4.5;
         _fuelAtLanding = fuel;
         _conditionAtLanding = condition;
         _payStopover();
@@ -6288,13 +6487,13 @@ class ChachaGame extends FlameGame {
     double span(double a, double b) => ((_service - a - r) / (b - a)).clamp(0.0, 1.0);
     fuel = _fuelAtLanding + (_fuelTarget - _fuelAtLanding) * span(1.5, 4);
     final m = mission.value;
-    _boardK = m != null && (_stopPurpose == 2 || (_stopPurpose == 1 && !m.boarded)) ? span(1.5, 4.5) : -1;
+    _boardK = m != null && (_stopPurpose == 2 || (_stopPurpose == 1 && !m.boarded)) ? span(1.5, _sFin) : -1;
     if (m != null) _boardCount = m.count;
-    if (m != null && _stopPurpose == 1 && !m.boarded && span(1.5, 4.5) >= 1) {
+    if (m != null && _stopPurpose == 1 && !m.boarded && span(1.5, _sFin) >= 1) {
       m.boarded = true;
       passengers = math.min(type.seats, passengers + m.count);
     }
-    if (m != null && _stopPurpose == 2 && span(1.5, 4.5) >= 1) {
+    if (m != null && _stopPurpose == 2 && span(1.5, _sFin) >= 1) {
       passengers = math.max(0, passengers - m.count);
       final stars = m.stars;
       score += 300 * stars;
@@ -6313,24 +6512,29 @@ class ChachaGame extends FlameGame {
       _say('Passagers', Lingala.matondo, 'Merci commandant ${pilotName.value ?? ''} ! Nous sommes bien arrivés.');
     }
     condition = _conditionAtLanding + (100 - _conditionAtLanding) * span(2, 4.5);
-    if (_wrecked && _service > r + 4.5) {
+    if (_wrecked && _service > r + _sFin) {
       _wrecked = false;
       _particles.removeWhere((p) => p.smoke);
     }
-    if (_service >= 5.5 + r && _service - dt < 5.5 + r) {
+    if (_service >= _depart && _service - dt < _depart) {
       _say(
         'Tour de ${_airport!.cityAt(year)}',
         Lingala.tokende,
         'Contrôles faits. Roule jusqu\'à la piste, elle est libre.',
       );
     }
-    if (_service >= 5.5 + r) groundSpeed = _unit * 90;
-    // Roulage : demi-tour vers le taxiway, puis demi-tour pour s'aligner sur la piste.
+    // Roulage : il quitte la piste, prend la voie de circulation, puis revient s'aligner.
+    final roule = _service - _depart;
+    groundSpeed = roule <= 0
+        ? 0
+        : planeLength * 0.75 * math.min(1, roule / 0.9) * ((_tourDure - roule) / 0.9).clamp(0.0, 1.0);
+    _tourZ -= groundSpeed * math.sin(_capTour) * dt;
     worldX += groundSpeed * dt * _facing;
-    if (_service >= 7.5 + r) {
+    if (roule >= _tourDure) {
       // Aligné en bout de piste, prêt à redécoller.
       flash = 0.7;
       groundSpeed = 0;
+      _tourZ = 0;
       climb = 0;
       _runwayOrigin = worldX + planeX - _runwayStart * _unit - 60 * _unit;
       stopover.value = null;
@@ -6339,15 +6543,14 @@ class ChachaGame extends FlameGame {
       _say('Tour de ${_airport!.cityAt(year)}', Lingala.tokende, 'Aligné sur la piste. Maintiens TURBO pour décoller.');
       return;
     }
-    _pushStopover();
+    // Pendant le grand tour, plus de panneau : on regarde l'avion rouler.
+    roule > 2.2 ? stopover.value = null : _pushStopover();
   }
 
   /// Sens de l'avion au roulage : 1 vers la droite, -1 pendant le demi-tour.
   double get _facing {
     if (phase != FlightPhase.ground || _service < 0) return 1;
-    final r = _rescue ? 2.5 : 0.0;
-    final p = ((_service - 5.5 - r) / 2).clamp(0.0, 1.0);
-    return math.cos(p * math.pi * 2);
+    return math.cos(_capTour);
   }
 
   void _pushStopover() {
@@ -6359,19 +6562,19 @@ class ChachaGame extends FlameGame {
         ? 'Les pompiers éteignent le feu'
         : _service < 1.5 + r
         ? 'Le camion de kérosène arrive'
-        : _service < 4.5 + r
+        : _service < _sFin + r
         ? 'Plein de kérosène et entretien'
-        : _service < 5.5 + r
+        : _service < _depart
         ? 'Contrôles avant le départ'
         : 'Roulage vers la piste';
     final m = mission.value;
-    final boarding = m == null || _stopPurpose == 0 ? null : span(1.5, 4.5);
+    final boarding = m == null || _stopPurpose == 0 ? null : span(1.5, _sFin);
     stopover.value = StopoverHud(
       _airport!.titleAt(year),
       span(1.5, 4),
-      span(2, 4.5),
+      span(2, _sFin),
       span(4.5, 5.5),
-      _service >= 5.5 + r ? 'Demi-tour et roulage vers la piste' : step,
+      _service >= _depart ? 'L\'avion roule vers la piste' : step,
       rescue: r > 0,
       boarding: boarding,
       boardingLabel: _stopPurpose == 1 ? 'Embarquement' : 'Débarquement',
@@ -6770,6 +6973,9 @@ class ChachaGame extends FlameGame {
   }
 
   /// On avance jusqu'au pare-brise pendant que le commandant annonce la descente (et, au Mondial, à la fin).
+  /// Les instruments des pilotes, préparés une fois pour la scène du boulevard.
+  CockpitData? _posteScene;
+
   double get _cockpitZoom {
     if (_bT < 0) return 0;
     final sc = _scene;
@@ -6782,6 +6988,15 @@ class ChachaGame extends FlameGame {
   /// saute le trou, puis remonte.
   double _boulevardY(double at) {
     final sc = _scene, st = at - sc.street;
+    if (_d3 != null) {
+      // En 3D, les roues touchent la chaussée : il arrive en pente douce, se pose, roule, puis s'arrache.
+      final pose = _h * Boulevard.planeLane - (Avion3D.pret(type, _airline.livery, _coteAvion)?.sol.abs() ?? 9.3) * planeLength / 100;
+      if (at >= sc.lift) return pose + (_h * 0.40 - pose) * _smooth((at - sc.lift - 0.2) / 3.6);
+      if (st > -1.2) {
+        final k = ((st + 1.2) / 7.2).clamp(0.0, 1.0);
+        return _h * 0.5 + (pose - _h * 0.5) * (1 - math.pow(1 - k, 2.2)) + (st > 6 ? 0.0012 * _h * math.sin(at * 17) : 0);
+      }
+    }
     if (at >= sc.lift) return _h * (0.69 - 0.29 * _smooth((at - sc.lift) / 3.8));
     if (st > -1.2) {
       final hole = sc.layout == Boulevard.mondial ? 0.0 : 0.1;
@@ -6794,6 +7009,8 @@ class ChachaGame extends FlameGame {
 
   void _cruiseBoulevard(double dt) {
     _bT += dt;
+    // Pour les essais : aller droit à la rue.
+    if (showcase == 'rue' && _bT < _scene.aerial - 1.5) _bT = _scene.aerial - 1.5;
     final sc = _scene, plan = Boulevard.plans[sc.layout];
     final at = _bT, st = at - sc.street;
     _flightT += dt;
@@ -6844,6 +7061,14 @@ class ChachaGame extends FlameGame {
         ),
       );
     }
+    // Le toucher des roues : la gomme fume, l'avion tressaute, puis il roule.
+    final touche = _d3 != null && st > 5.4 && at < sc.lift + 0.4;
+    if (touche && !_surChaussee) {
+      shake = math.max(shake, 0.35);
+      onBuzz?.call(120, 160);
+      _burst(planeX - planeLength * 0.06, planeY + planeLength * 0.09, 22, const [Color(0xFFD8D8D8), Color(0xFFB8B4AC), Colors.white], speed: 150, size: 6);
+    }
+    _surChaussee = touche;
     if (!_bCleared && at >= sc.aerial) {
       // Au-dessus de la ville, plus rien à attraper : on regarde.
       _bCleared = true;
@@ -7063,7 +7288,7 @@ class ChachaGame extends FlameGame {
 
   void _drawBoulevard(Canvas canvas, Size s, {required bool front}) {
     final sc = _scene, at = _bT, st = at - sc.street;
-    if (st >= 0) {
+    if (st >= 0 && _d3 == null) {
       Boulevard.street(
         canvas,
         s,
@@ -7158,8 +7383,22 @@ class ChachaGame extends FlameGame {
     final age = t - _riverStart;
     // L'avion descend doucement au-dessus de la forêt, pour voir le fleuve de près (sans toucher l'eau).
     if (age < 4 && _maintT < 0 && planeY < _h * 0.62) planeY = math.min(_h * 0.62, planeY + _h * 0.09 * dt);
-    // Frôler l'eau : des gerbes d'eau, et un choc.
-    if (planeY > _h * 0.8) {
+    // Près de l'eau, l'avion est lourd : il est attiré vers le bas. Il faut remonter. Toucher l'eau, c'est la fin.
+    if (_maintT < 0 && _riverFade > 0.95 && planeY > _h * 0.6) {
+      final pres = ((planeY / _h - 0.6) / 0.24).clamp(0.0, 1.0);
+      if (invulnerable <= 0) planeY += _h * (0.05 + 0.13 * pres) * dt;
+      shake = math.max(shake, 0.12 * pres);
+      if (!_waterSaid && pres > 0.25) {
+        _waterSaid = true;
+        onBuzz?.call(300, 220);
+        _float('L\'eau attire l\'avion : monte, vite !', planeX, planeY - 50 * _unit, const Color(0xFF8FE0FF));
+      }
+      if (planeY > _h * 0.835 && invulnerable <= 0) return _drown();
+    } else if (planeY < _h * 0.55) {
+      _waterSaid = false;
+    }
+    // Frôler l'eau : des gerbes d'eau.
+    if (planeY > _h * 0.76) {
       if (t >= _riverSprayAt) {
         _riverSprayAt = t + 0.12;
         _particles.add(
@@ -7174,8 +7413,24 @@ class ChachaGame extends FlameGame {
           ),
         );
       }
-      _stormHit('Eau du fleuve');
     }
+  }
+
+  bool _waterSaid = false, _drowned = false;
+
+  /// L'avion a touché le fleuve : une grande gerbe d'eau, il coule. On reprend au dernier point.
+  void _drown() {
+    _failWhy = 'Tombé dans le fleuve Congo : l\'avion a coulé';
+    _drowned = true;
+    shake = 1;
+    onBuzz?.call(600, 255);
+    HapticFeedback.heavyImpact();
+    for (var i = 0; i < 4; i++) {
+      _burst(planeX + (i - 1.5) * planeLength * 0.25, _h * 0.84, 34, const [Color(0xFFE8F6FF), Color(0xFFA8D4EA), Colors.white], speed: 460, size: 6);
+    }
+    lives = 0;
+    _clearStage(all: true);
+    _setPhase(FlightPhase.crashed);
   }
 
   Offset get _volcanoCrater => Offset(_volcanoX, _h * 1.02 - _w * 0.5 * 0.42);
@@ -7185,10 +7440,11 @@ class ChachaGame extends FlameGame {
   /// L'argent s'affiche en grand : un portefeuille de pilote se compte en centaines de milliers.
   /// L'argent du jeu ne change pas ; l'écran le montre dans la monnaie de l'époque.
   /// En francs, 1 du jeu = 100 F ; en 1967, 1 zaïre vaut 1 000 francs : 1 du jeu = 0,1 Z.
+  /// Depuis 1998, 1 du jeu = 5 FC : un pilote qui arrive en 2027 a des dizaines de milliers de francs congolais.
   static double cashScale = 100;
   static double scaleFor(String cur) => switch (cur) {
     'F' => 100,
-    'FC' => 0.05,
+    'FC' => 5,
     _ => 0.1,
   };
   static String _cash(int v) => _fmt((v * cashScale).round());
@@ -7233,7 +7489,7 @@ class ChachaGame extends FlameGame {
 
   void _updateCabin(double dt) {
     // On gagne de l'argent en volant : un peu pour l'avion, un peu par passager.
-    _moneyAcc += dt * (6 + passengers / 6);
+    _moneyAcc += dt * (9 + passengers / 5);
     if (_moneyAcc >= 1) {
       money += _moneyAcc.floor();
       _flownMoney += _moneyAcc.floor();
@@ -7316,27 +7572,27 @@ class ChachaGame extends FlameGame {
         case CabinMode.serving:
           final p = math.min(1.0, _cabinT / 6);
           cabin.value = CabinHud(CabinMode.serving, p, c.seats, c.title, c.detail);
-          if (p >= 1 && _drinksOnly) {
+          if (p >= 1 && _snackOnly) {
             _cabinT = 0;
-            _drinksOnly = false;
+            _snackOnly = false;
             score += 50;
             cabin.value = CabinHud(
               CabinMode.served,
               1,
               c.seats,
-              '$_drinksLabel : c\'est servi',
+              'La collation est servie',
               'Les passagers se reposent',
             );
           } else if (p >= 1) {
             _cabinT = 0;
             score += 100;
-            _earn(_sales, 'repas et boissons vendus');
+            _earn(_sales, 'repas servis à bord');
             cabin.value = CabinHud(
               CabinMode.served,
               1,
               c.seats,
               'Les ${c.seats} passagers sont servis',
-              'Boissons vendues : +${_cash(_sales)} ${currencyAt(year)}',
+              'La cabine te remercie : +${_cash(_sales)} ${currencyAt(year)}',
             );
           }
         case CabinMode.beltsDone:
@@ -7363,7 +7619,7 @@ class ChachaGame extends FlameGame {
         !(_nextZone == 0 && _zone == null) &&
         !_waveActive) {
       _drinksDue = false;
-      _serveDrinks();
+      _serveSnack();
     }
 
     final free =
@@ -7418,8 +7674,8 @@ class ChachaGame extends FlameGame {
           CabinMode.beltsDone,
           1,
           passengers,
-          'Les passagers ont mis leurs ceintures',
-          'Bouclées jusqu\'à l\'arrivée',
+          'Ceintures bouclées',
+          'Tous les passagers sont attachés',
         );
       },
       0,
@@ -7610,41 +7866,25 @@ class ChachaGame extends FlameGame {
     }
   }
 
-  bool _drinksDue = false, _drinksOnly = false;
+  bool _drinksDue = false, _snackOnly = false;
 
   /// Le chariot d'eau ne passe qu'après une guerre, et jamais deux fois à moins de trois minutes d'écart.
   double _nextDrinks = 0;
 
-  String _drinksLabel = 'Eau et café';
-
-  /// Eau, café ou thé, offerts après une turbulence ou au calme d'une guerre : pas de choix, le chariot passe.
-  void _serveDrinks({bool snack = false}) {
+  /// La collation offerte après une turbulence ou au calme d'une guerre : pas de choix, l'hôtesse passe.
+  void _serveSnack({bool quiet = false}) {
     _nextDrinks = t + 200;
-    _drinksOnly = true;
+    _snackOnly = true;
     _sales = 0;
     _cabinT = 0;
-    final n = math.max(1, passengers);
-    final coffee = (n * (0.35 + _rng.nextDouble() * 0.25)).round();
-    final (label, hot) = snack
-        ? ('Collation sucrée', 'Thé ou café')
-        : const [('Eau et café', 'Café'), ('Eau et thé', 'Thé'), ('Eau, café et thé', 'Café et thé')][_rng.nextInt(3)];
-    _drinksLabel = label;
-    // Un seul message : le chariot passe dans l'allée, puis tout le monde est servi.
-    cabin.value = snack
-        ? CabinHud(
-            CabinMode.serving,
-            0,
-            n,
-            'Collation sucrée pour la cabine',
-            'Mikate, bananes mûres · thé ou café chaud',
-          )
-        : CabinHud(
-            CabinMode.serving,
-            0,
-            n,
-            _zone == null ? 'La guerre est finie : $label' : '$label pour la cabine',
-            '${n - coffee} eau · $coffee ${hot.toLowerCase()} chaud',
-          );
+    const plats = ['Mikate et bananes mûres', 'Beignets et arachides', 'Pain et madesu', 'Maïs grillé et safous'];
+    cabin.value = CabinHud(
+      CabinMode.serving,
+      0,
+      math.max(1, passengers),
+      quiet || _zone != null ? 'Collation pour la cabine' : 'La guerre est finie : une collation',
+      'Aujourd\'hui, on a : ${plats[_rng.nextInt(plats.length)].toLowerCase()}',
+    );
     _pushHud();
   }
 
@@ -7654,16 +7894,13 @@ class ChachaGame extends FlameGame {
   /// Le prochain repas ne vient pas avant cette année : un vrai repas au début, une collation des années plus tard.
   double _mealYear = 1961.5;
 
-  /// Le chariot change à chaque repas : d'autres plats, d'autres boissons, dans un autre ordre ;
+  /// Le chariot change à chaque repas : d'autres plats, dans un autre ordre ;
   /// parfois il y a de tout, parfois on n'a que quelques plats.
   static final _menuRng = math.Random();
   static String? _lastMenu;
   @visibleForTesting
-  static (List<String>, List<String>) mealMenu([double year = 2027]) => _mealMenu(year);
-  static (List<String>, List<String>) _mealMenu(double year) {
-    // Chaque époque a ses boissons : pas de Turbo King en 1965.
-    final sodas = inStoreAt(mealSodas, year), beers = inStoreAt(mealBeers, year);
-    final spirits = inStoreAt(mealSpirits, year);
+  static List<String> mealMenu() => _mealMenu();
+  static List<String> _mealMenu() {
     final r = _menuRng;
     List<String> pick(List<String> from, int min, int max) =>
         ([...from]..shuffle(r)).take(min + r.nextInt(max - min + 1)).toList();
@@ -7673,22 +7910,10 @@ class ChachaGame extends FlameGame {
         ...pick(mealBases, full ? 2 : 1, 3),
         ...pick(mealDishes, full ? 6 : 2, full ? mealDishes.length : 5),
       ]..shuffle(r);
-      final drinks = [
-        'Eau',
-        ...[
-          ...pick(
-            sodas.where((d) => d != 'Eau').toList(),
-            math.min(full ? 3 : 1, sodas.length - 1),
-            math.min(4, sodas.length - 1),
-          ),
-          ...pick(beers, math.min(full ? 4 : 1, beers.length), math.min(full ? beers.length : 3, beers.length)),
-          ...pick(spirits, math.min(full ? 2 : 0, spirits.length), math.min(full ? spirits.length : 2, spirits.length)),
-        ]..shuffle(r),
-      ];
-      final key = '${food.join()}|${drinks.join()}';
+      final key = food.join();
       if (key != _lastMenu && (_lastMenu == null || !_lastMenu!.startsWith(food.take(3).join())) || tries > 8) {
         _lastMenu = key;
-        return (food, drinks);
+        return food;
       }
     }
   }
@@ -7699,19 +7924,17 @@ class ChachaGame extends FlameGame {
     // Déjà mangé une fois : la deuxième fois, une collation sucrée, servie sans rien demander au pilote.
     if (_mealsOffered >= 1 && showcase != 'repas') {
       _mealsOffered++;
-      _serveDrinks(snack: true);
+      _serveSnack(quiet: true);
       return;
     }
     _cue(
       () {
         _mealWait = 0;
-        final (food, drinks) = _mealMenu(year);
         meal.value = MealOffer(
           passengers,
           canRefuse: ++_mealsOffered >= 2,
           number: _mealsOffered,
-          food: food,
-          drinks: drinks,
+          food: _mealMenu(),
         );
         _pushHud();
       },
@@ -7721,33 +7944,19 @@ class ChachaGame extends FlameGame {
     );
   }
 
-  /// Le pilote choisit le plat du jour, le même pour tout le monde, et les boissons du chariot ;
-  /// chaque passager prend la boisson qu'il veut parmi celles-là. Puis le chariot passe dans l'allée.
-  void serveMeal(String base, String dish, List<String> drinks) {
-    if (drinks.isEmpty) return;
+  /// Le pilote choisit le plat du jour, le même pour tout le monde. Puis le chariot passe dans l'allée.
+  void serveMeal(String base, String dish) {
     meal.value = null;
     _achieve(Achievement.crew);
     final served = math.max(1, passengers);
-    // Chacun se sert : les goûts se répartissent au hasard, sans être égaux.
-    final weights = [for (final _ in drinks) 0.5 + _rng.nextDouble()];
-    final total = weights.reduce((a, b) => a + b);
-    final counts = [for (final w in weights) (served * w / total).floor()];
-    counts[0] += served - counts.reduce((a, b) => a + b);
-    final order = List.generate(drinks.length, (i) => i)..sort((a, b) => counts[b].compareTo(counts[a]));
-    _sales = 0;
-    for (var i = 0; i < drinks.length; i++) {
-      _sales += counts[i] * drinkPrice(drinks[i]);
-    }
+    _sales = served * 60;
     _cabinT = 0;
     cabin.value = CabinHud(
       CabinMode.serving,
       0,
       served,
       'Au menu : ${dish.isEmpty ? base : '$base, $dish'}',
-      [
-        for (final i in order.take(4))
-          if (counts[i] > 0) '${counts[i]} ${drinks[i]}',
-      ].join(' · '),
+      'L\'hôtesse sert les $served passagers',
     );
     _pushHud();
   }
@@ -7913,6 +8122,29 @@ class ChachaGame extends FlameGame {
   @visibleForTesting
   void sawThroughWindow(WindowAnimal a) => _windowShown.add(a);
 
+  /// Une question sur le Congo, dans un moment calme : jamais deux fois la même pendant un vol.
+  bool _askCongo() {
+    final bank = [
+      for (final q in congoQuizzes)
+        if (q.from <= year && !_askedQuiz.contains(q.question)) q,
+    ];
+    if (bank.isEmpty) return false;
+    // D'abord les plus proches de l'année qu'on vit.
+    bank.sort((a, b) => b.from.compareTo(a.from));
+    final q = bank[_rng.nextInt(math.min(4, bank.length))];
+    _askedQuiz.add(q.question);
+    _nextCongo = t + 95;
+    _nextQuiz = math.max(_nextQuiz, t + 40);
+    final options = [...q.options]..shuffle(_rng);
+    _postQuiz(
+      Quiz(q.question, options, options.indexOf(q.options.first), null, why: q.why, header: 'CONNAIS-TU LE CONGO ? · GAGNE DU KÉROSÈNE ET DE L\'ARGENT'),
+      fuelCall: false,
+    );
+    return true;
+  }
+
+  double _nextCongo = 75;
+
   void _askQuiz() {
     // Un animal vu par le hublot : de temps en temps, une question sur lui plutôt que sur l'histoire.
     final nature = [
@@ -7984,13 +8216,14 @@ class ChachaGame extends FlameGame {
     if (i == q.answer) {
       _addFuel(55);
       score += 150;
+      _earn(quizMoney, 'bonne réponse');
       _confetti();
       _achieve(Achievement.quiz);
       if (q.event case final e? when e.song != null && e.year.floor() == year.floor()) _song(e.song!);
       _queueBanner(
         FlightBanner(
           'Bonne réponse !',
-          '« ${q.options[q.answer]} »${q.why == null ? '' : ' · ${q.why}'} · +55 % de kérosène',
+          '« ${q.options[q.answer]} »${q.why == null ? '' : ' · ${q.why}'} · +55 % de kérosène · +${_cash(quizMoney)} ${currencyAt(year)}',
           color: _peaceGreen,
         ),
         first: true,
@@ -8958,15 +9191,28 @@ class ChachaGame extends FlameGame {
 
   // ----------------------------------------------------------------- dessin
 
+  /// L'échelle de l'écran avant les zooms du jeu : la 3D s'y accorde pour rester nette.
+  Float64List _transfoBase = Float64List(16);
+
   void _render(Canvas canvas) {
     final s = Size(_w, _h);
     canvas.save();
+    _transfoBase = canvas.getTransform();
     if (shake > 0) canvas.translate((_rng.nextDouble() - 0.5) * 14 * shake, (_rng.nextDouble() - 0.5) * 14 * shake);
     if (_boardZoom > 0.002) {
       // De près : la passerelle et la file au milieu de l'écran.
-      final k = _boardZoom * _boardZoom * (3 - 2 * _boardZoom), scale = 1 + 0.75 * k;
-      final focus = Offset(planeX + planeLength * 0.68, groundY - planeLength * 0.1);
+      final en3D = _d3 != null;
+      final k = _boardZoom * _boardZoom * (3 - 2 * _boardZoom), scale = 1 + (en3D ? 1.25 : 0.75) * k;
+      final focus = Offset(planeX + planeLength * (en3D ? 0.64 : 0.68), groundY - planeLength * (en3D ? 0.05 : 0.1));
       canvas.translate((_w * 0.5 - scale * focus.dx) * k, (_h * 0.66 - scale * focus.dy) * k);
+      canvas.scale(scale);
+    }
+    if (_escaleZoom > 0.002 && _d3 != null) {
+      // À l'escale : l'avion, la citerne et l'équipe au milieu de l'écran ; pendant le tour, on prend un peu de recul.
+      final k = _escaleZoom * _escaleZoom * (3 - 2 * _escaleZoom);
+      final roule = _smooth((_service - _depart + 0.5) / 1.6), scale = 1 + (0.55 - 0.25 * roule) * k;
+      final focus = Offset(planeX + planeLength * (0.18 - 0.1 * roule), groundY - planeLength * 0.12);
+      canvas.translate((_w * 0.5 - scale * focus.dx) * k, (_h * 0.60 - scale * focus.dy) * k);
       canvas.scale(scale);
     }
     final cockpit = _cockpitZoom;
@@ -8984,6 +9230,11 @@ class ChachaGame extends FlameGame {
       math.max(year < stormUntil && phase == FlightPhase.cruising ? 1.0 : 0.0, _zoneFade * 0.75),
       _finaleRain * 0.85,
     );
+    // Le même monde, en 3D quand le téléphone sait le faire. Certaines scènes au sol restent peintes dessous.
+    final en3D = _d3 != null;
+    final plein = en3D;
+    if (plein && !_toutCouvert) _peins3D(canvas, s, day, stormy, plein: true);
+    if (!plein) {
     Scenery.sky(canvas, s, day, stormy, slowMo > 0 ? math.min(1, slowMo) : 0);
     if (_zoneFade > 0) {
       // Ciel de guerre : une lueur rouge sombre monte de l'horizon.
@@ -9001,13 +9252,17 @@ class ChachaGame extends FlameGame {
           ).createShader(Offset.zero & s),
       );
     }
+    }
     if (_peace > 0) _drawPeace(canvas, s);
     if (_boil > 0) _drawBoil(canvas, s);
     if (_cloudVeil > 0.01) _drawReadingCloud(canvas, s);
+    if (!plein) {
     Scenery.sun(canvas, s, Offset(_w * 0.78, _groundY0 - _h * 0.12 + _groundShift * 0.25 - day * _h * 0.45), day);
 
-    for (final c in _clouds.where((c) => !c.storm && c.depth < 0.6)) {
-      Scenery.cloud(canvas, Offset(c.x, c.y), c.r);
+    if (!en3D) {
+      for (final c in _clouds.where((c) => !c.storm && c.depth < 0.6)) {
+        Scenery.cloud(canvas, Offset(c.x, c.y), c.r);
+      }
     }
 
     final hillBase = _groundY0 + _groundShift * 0.55;
@@ -9030,7 +9285,7 @@ class ChachaGame extends FlameGame {
       4.1,
     );
 
-    if (_volcanoX > -_w) {
+    if (_volcanoX > -_w && !en3D) {
       final fury = t < _volcanoUntil ? 1.0 : math.max(0.3, 1 - (t - _volcanoUntil) / 4);
       Scenery.volcano(canvas, Offset(_volcanoX, _h * 1.02), _w * 0.5, t, fury);
     }
@@ -9042,8 +9297,10 @@ class ChachaGame extends FlameGame {
       final k = _approachT / _aerialTime;
       KinshasaDescent.draw(canvas, s, k, t, ((1.06 - k) / 0.14).clamp(0.0, 1.0), year, 1 - day);
     }
-    for (final b in _bombs) {
-      Scenery.glow(canvas, Offset(b.x, b.y), b.size * 0.7, b.color);
+    if (!en3D) {
+      for (final b in _bombs) {
+        Scenery.glow(canvas, Offset(b.x, b.y), b.size * 0.7, b.color);
+      }
     }
 
     if (groundY < _h + 300 * _unit) {
@@ -9087,22 +9344,24 @@ class ChachaGame extends FlameGame {
       }
     }
 
+    }
     for (final tr in _traffic) {
       _drawTraffic(canvas, tr);
     }
     final rain = math.max(stormy, _zoneFade);
-    if (rain > 0.2 && phase != FlightPhase.ground) _drawRain(canvas, s, rain);
-    if (_bolt > 0) _drawBolt(canvas, s);
+    if (rain > 0.2 && phase != FlightPhase.ground && !en3D) _drawRain(canvas, s, rain);
+    if (_bolt > 0 && !en3D) _drawBolt(canvas, s);
 
     for (final g in _yearGates) {
       canvas.drawRect(Rect.fromLTWH(g.x - 1.5 * _unit, 0, 3 * _unit, _h), Paint()..color = const Color(0x55FFD54A));
       g.label.paint(canvas, Offset(g.x + 10 * _unit, _h * 0.16));
     }
-    for (final c in _clouds.where((c) => c.storm)) {
+    for (final c in _clouds.where((c) => c.storm && !en3D)) {
       Scenery.cloud(canvas, Offset(c.x, c.y), c.r, storm: true, flash: c.flash);
     }
     for (final b in _bubbles) {
       final at = Offset(b.x, b.y);
+      if (!en3D) {
       canvas.drawCircle(
         at,
         b.r,
@@ -9122,10 +9381,13 @@ class ChachaGame extends FlameGame {
           ..color = const Color(0xDDFFFFFF),
       );
       canvas.drawCircle(at + Offset(-b.r * 0.4, -b.r * 0.45), b.r * 0.13, Paint()..color = const Color(0xCCFFFFFF));
+      }
       b.label.paint(canvas, at - Offset(b.label.width / 2, b.label.height / 2));
     }
-    for (final b in _birds) {
-      _drawBird(canvas, b);
+    if (!en3D) {
+      for (final b in _birds) {
+        _drawBird(canvas, b);
+      }
     }
     _drawHazards(canvas, s);
 
@@ -9134,7 +9396,7 @@ class ChachaGame extends FlameGame {
       if (x < -420 * _unit) {
         _tow = null;
       } else {
-        Ads.towed(canvas, x, _h * 0.3, _unit, _tow!);
+        Ads.towed(canvas, x, _h * 0.3, _unit, _tow!, avion: !en3D);
       }
     }
     for (final p in _pickups) {
@@ -9142,10 +9404,15 @@ class ChachaGame extends FlameGame {
       switch (p.kind) {
         case _PickupKind.medal:
           final face = _portraits[p.event!.photo];
-          face == null
-              ? Scenery.medal(canvas, at, p.radius * _unit, t, p.label!, glory: p.event!.kind == EventKind.glory)
-              : _drawPortraitMedal(canvas, at, p.radius * _unit, face, p.label!);
+          if (en3D && face == null) {
+            p.label!.paint(canvas, at - Offset(p.label!.width / 2, p.label!.height / 2));
+          } else {
+            face == null
+                ? Scenery.medal(canvas, at, p.radius * _unit, t, p.label!, glory: p.event!.kind == EventKind.glory)
+                : _drawPortraitMedal(canvas, at, p.radius * _unit, face, p.label!, piece3D: en3D);
+          }
         case _PickupKind.star:
+          if (en3D) break;
           canvas.save();
           canvas.translate(at.dx, at.dy);
           canvas.rotate(t * 2 + p.y);
@@ -9153,7 +9420,7 @@ class ChachaGame extends FlameGame {
           canvas.drawPath(_star(p.radius * _unit), Paint()..color = ChachaColors.yellow);
           canvas.restore();
         case _PickupKind.fuel:
-          Scenery.fuelCan(canvas, at, p.radius * _unit);
+          if (!en3D) Scenery.fuelCan(canvas, at, p.radius * _unit);
           final label = _fuelLabel ??= TextPainter(
             text: TextSpan(
               text: 'KÉROSÈNE',
@@ -9186,32 +9453,35 @@ class ChachaGame extends FlameGame {
           label.paint(canvas, Offset(tag.left + 5 * _unit, tag.top + 1.5 * _unit));
           if (p.ad != null) Ads.chip(canvas, at - Offset(0, (p.radius + 13) * _unit), 11 * _unit, p.ad!);
         case _PickupKind.ball:
-          Scenery.football(canvas, at, p.radius * _unit, t);
+          if (!en3D) Scenery.football(canvas, at, p.radius * _unit, t);
         case _PickupKind.repair:
-          Scenery.repairKit(canvas, at, p.radius * _unit, t);
+          if (!en3D) Scenery.repairKit(canvas, at, p.radius * _unit, t);
       }
     }
 
     if (_sponsor != null) Ads.thanks(canvas, s, _unit, _sponsor!, t - _sponsorAt, _sponsorLabel, _sponsorTop);
-    if (_bT < 0 || _bT < _scene.aerial) _drawTrail(canvas);
+    if (!en3D && (_bT < 0 || _bT < _scene.aerial)) _drawTrail(canvas);
     if (phase == FlightPhase.approach) _drawGlidePath(canvas);
-    if (phase == FlightPhase.ground) _drawCrew(canvas, behind: true);
+    if (phase == FlightPhase.ground && !en3D) _drawCrew(canvas, behind: true);
     for (final r in _rings) {
-      _drawRing(canvas, r, front: false);
+      if (!en3D) _drawRing(canvas, r, front: false);
     }
-    _drawPlane(canvas);
+    // Tant que la peinture 3D de l'avion se prépare (une fraction de seconde), on garde son dessin.
+    if (!en3D || Avion3D.pret(type, _airline.livery, _coteAvion) == null) _drawPlane(canvas);
     for (final r in _rings) {
-      _drawRing(canvas, r, front: true);
+      _drawRing(canvas, r, front: true, texteSeul: en3D);
     }
     if (_bT >= 0) _drawBoulevard(canvas, s, front: true);
-    if (phase == FlightPhase.crashed || _wrecked) _drawPlaneFire(canvas);
+    if ((phase == FlightPhase.crashed || _wrecked) && !en3D) _drawPlaneFire(canvas);
     _drawMaint(canvas);
     _drawTruck(canvas);
     _drawBoarding(canvas);
-    if (phase == FlightPhase.ground) _drawCrew(canvas, behind: false);
+    if (phase == FlightPhase.ground && !en3D) _drawCrew(canvas, behind: false);
     for (final j in _jets) {
       if (j.wait > 0) continue;
-      if (j.gone > 0 && !j.leaving) {
+      if (en3D) {
+        if (j.warn > 0) _drawWarning(canvas, j);
+      } else if (j.gone > 0 && !j.leaving) {
         // Il s'éloigne dans la profondeur du ciel : plus petit, plus pâle, puis plus rien.
         final k = Curves.easeIn.transform(j.gone);
         canvas.save();
@@ -9238,12 +9508,12 @@ class ChachaGame extends FlameGame {
       }
     }
 
-    for (final c in _clouds.where((c) => !c.storm && c.depth >= 0.6)) {
+    for (final c in _clouds.where((c) => !c.storm && c.depth >= 0.6 && !en3D)) {
       Scenery.cloud(canvas, Offset(c.x, c.y), c.r * 1.2);
     }
 
     for (final g in _gifts) {
-      Scenery.gift(canvas, Offset(g.x, g.y), g.size, math.sin(g.rot) * 0.22, style: (g.life * 7).floor());
+      if (!en3D) Scenery.gift(canvas, Offset(g.x, g.y), g.size, math.sin(g.rot) * 0.22, style: (g.life * 7).floor());
     }
     for (final sh in _shells) {
       if (sh.wait > 0) continue;
@@ -9274,6 +9544,8 @@ class ChachaGame extends FlameGame {
     }
     for (final p in _particles) {
       final a = (1 - p.age / p.life).clamp(0.0, 1.0);
+      // En 3D, la fumée est faite de vraies volutes.
+      if (p.smoke && en3D) continue;
       if (p.smoke) {
         canvas.drawCircle(
           Offset(p.x, p.y),
@@ -9349,7 +9621,28 @@ class ChachaGame extends FlameGame {
     if (flash > 0) canvas.drawRect(Offset.zero & s, Paint()..color = Color.fromRGBO(255, 255, 255, 0.6 * flash));
     _drawFloats(canvas);
     canvas.restore();
-    if (cockpit > 0.3) {
+    if (cockpit > 0.3 && en3D) {
+      final line = sceneLine.value;
+      Vues3D.pilotes(
+        canvas,
+        s,
+        t,
+        Curves.easeInOut.transform(((cockpit - 0.3) / 0.6).clamp(0.0, 1.0)),
+        _posteScene ??= FlightCam(
+          kind: FlightCamKind.cockpit,
+          type: type,
+          livery: liveryShown,
+          year: year,
+          airline: _airline.name,
+          altitude: 24000,
+          speedKmh: 520,
+        ).cockpit(),
+        peau: _airline.livery.body,
+        bande: _airline.livery.stripe,
+        parle: line?.voice == SceneVoice.pilot ? 1 : 0,
+        parle2: line?.duo == true ? 1 : 0,
+      );
+    } else if (cockpit > 0.3) {
       final line = sceneLine.value;
       Boulevard.cockpit(
         canvas,
@@ -9452,7 +9745,7 @@ class ChachaGame extends FlameGame {
     if (_service < 0) return;
     final ground = groundY - 4 * _unit;
     final r = _rescue ? 2.5 : 0.0;
-    final leave = ((_service - 5.5 - r) / 1.5).clamp(0.0, 1.0);
+    final leave = ((_service - _depart) / 1.5).clamp(0.0, 1.0);
     if (behind) {
       final arrive = Curves.easeOut.transform(((_service - r) / 1.5).clamp(0.0, 1.0));
       final truckX = _w + 200 * _unit + (planeX + planeLength * 0.3 - _w - 200 * _unit) * arrive + leave * _w;
@@ -9470,7 +9763,7 @@ class ChachaGame extends FlameGame {
     if (_service < 1.2 + r || leave >= 1) return;
     Scenery.crew(canvas, Offset(planeX - planeLength * 0.12, ground), _unit, t * 6);
     Scenery.crew(canvas, Offset(planeX + planeLength * 0.18, ground), _unit, t * 4 + 1, vest: const Color(0xFFF7D618));
-    if (_service > 4.5 + r) {
+    if (_service > _sFin + r) {
       Scenery.crew(canvas, Offset(planeX + planeLength * 0.45, ground), _unit, t * 8, vest: const Color(0xFF7CF0A6));
     }
   }
@@ -9505,9 +9798,9 @@ class ChachaGame extends FlameGame {
 
   /// Un médaillon avec un visage : la photo dans un rond doré, l'année dessous,
   /// et le bidon de kérosène que la personne t'apporte.
-  void _drawPortraitMedal(Canvas canvas, Offset at, double r, ui.Image face, TextPainter label) {
+  void _drawPortraitMedal(Canvas canvas, Offset at, double r, ui.Image face, TextPainter label, {bool piece3D = false}) {
     final pulse = 1 + 0.06 * math.sin(t * 5);
-    canvas.drawCircle(
+    if (!piece3D) canvas.drawCircle(
       at,
       r * 1.9 * pulse,
       Paint()
@@ -9523,7 +9816,7 @@ class ChachaGame extends FlameGame {
     canvas.clipPath(Path()..addOval(circle));
     canvas.drawImageRect(face, src, circle, Paint()..filterQuality = FilterQuality.medium);
     canvas.restore();
-    canvas.drawCircle(
+    if (!piece3D) canvas.drawCircle(
       at,
       r,
       Paint()
@@ -9546,7 +9839,7 @@ class ChachaGame extends FlameGame {
     );
     canvas.drawRRect(plate, Paint()..color = const Color(0xFFFFD34D));
     label.paint(canvas, plate.center - Offset(label.width / 2, label.height / 2));
-    Scenery.fuelCan(canvas, at + Offset(r * 0.95, -r * 0.55), r * 0.36);
+    if (!piece3D) Scenery.fuelCan(canvas, at + Offset(r * 0.95, -r * 0.55), r * 0.36);
   }
 
   /// Un missile gris à pointe rouge, avec sa traînée de feu.
@@ -10137,18 +10430,7 @@ class ChachaGame extends FlameGame {
 
   void _drawTraffic(Canvas canvas, _Traffic tr) {
     final len = planeLength * tr.scale;
-    canvas.save();
-    canvas.translate(tr.x, tr.y);
-    // Il vient en face : on le dessine tourné vers la gauche, un peu voilé par la distance.
-    canvas.scale(-1, 1);
-    canvas.translate(-len / 2, -len / 4);
-    canvas.saveLayer(
-      Rect.fromLTWH(-len * 0.1, -len * 0.1, len * 1.2, len * 0.7),
-      Paint()..color = const Color(0xD9FFFFFF),
-    );
-    AircraftPainter.paint(canvas, Size(len, len / 2), tr.type, tr.airline.livery, propPhase: t * 40, blink: t);
-    canvas.restore();
-    canvas.restore();
+    if (_d3 == null) _drawTrafficPlane(canvas, tr, len);
     final label = tr.label ??= TextPainter(
       text: TextSpan(
         text: tr.airline.name,
@@ -10161,6 +10443,21 @@ class ChachaGame extends FlameGame {
       textDirection: TextDirection.ltr,
     )..layout();
     label.paint(canvas, Offset(tr.x - label.width / 2, tr.y + len * 0.2));
+  }
+
+  void _drawTrafficPlane(Canvas canvas, _Traffic tr, double len) {
+    canvas.save();
+    canvas.translate(tr.x, tr.y);
+    // Il vient en face : on le dessine tourné vers la gauche, un peu voilé par la distance.
+    canvas.scale(-1, 1);
+    canvas.translate(-len / 2, -len / 4);
+    canvas.saveLayer(
+      Rect.fromLTWH(-len * 0.1, -len * 0.1, len * 1.2, len * 0.7),
+      Paint()..color = const Color(0xD9FFFFFF),
+    );
+    AircraftPainter.paint(canvas, Size(len, len / 2), tr.type, tr.airline.livery, propPhase: t * 40, blink: t);
+    canvas.restore();
+    canvas.restore();
   }
 
   /// L'aérogare et son enseigne sur le toit : « Bienvenue à l'aéroport de Luano », avec la ville dessous.
@@ -10421,6 +10718,9 @@ class ChachaGame extends FlameGame {
       _HazardKind.smoke,
       if (dry) _HazardKind.smoke,
       if (year >= 1980) null,
+      if (year >= 1978) _HazardKind.twister,
+      if (year >= 1985) _HazardKind.wall,
+      if (year >= 2000) ...[_HazardKind.twister, _HazardKind.wall],
       if (year >= 2016) ...[_HazardKind.drone, _HazardKind.drone],
     ];
     final pick = kinds[_rng.nextInt(kinds.length)];
@@ -10438,6 +10738,16 @@ class ChachaGame extends FlameGame {
           _hazards.add(_Hazard(_HazardKind.strike, _w + (80 + i * 300) * _unit, y, size, _rng.nextDouble()));
         }
         _hazardIntro('Foudre !', 'Le nuage noir s\'allume avant l\'éclair · ne reste pas dessous');
+      case _HazardKind.twister:
+        // La tornade pend sous un nuage noir : sa pointe monte et descend. On passe dessous.
+        _hazards.add(_Hazard(_HazardKind.twister, _w + 150 * _unit, _h * (0.46 + 0.08 * k), _h * 0.05, _rng.nextDouble() * 6));
+        _hazardIntro('Tornade !', 'Elle pend sous le nuage noir · passe en dessous');
+      case _HazardKind.wall:
+        // Deux masses noires, un seul passage clair entre elles, qui bouge doucement.
+        _hazards.add(
+          _Hazard(_HazardKind.wall, _w + 170 * _unit, _h * (0.36 + _rng.nextDouble() * 0.24), _h * (0.40 - 0.07 * k), _rng.nextDouble() * 6),
+        );
+        _hazardIntro('Mur d\'orage', 'Un seul passage clair · vise le milieu');
       case _HazardKind.smoke:
         final n = 1 + (_rng.nextDouble() < k ? 1 : 0);
         for (var i = 0; i < n; i++) {
@@ -10495,6 +10805,23 @@ class ChachaGame extends FlameGame {
             _float('Fumée des feux de brousse · −10 % état', planeX, planeY - 40 * _unit, const Color(0xFFFFB04A));
             HapticFeedback.lightImpact();
           }
+        case _HazardKind.twister:
+          h.x -= move * 0.92;
+          final tip = _twisterTip(h);
+          shake = math.max(shake, 0.10 * (1 - ((h.x - planeX).abs() / (_w * 0.35)).clamp(0.0, 1.0)));
+          if (!h.hit && (planeX - h.x).abs() < 20 * _unit + planeLength * 0.3 && planeY < tip && flying && invulnerable <= 0) {
+            h.hit = true;
+            _turbulence = math.max(_turbulence, 1.6);
+            _hazardHit('Tornade');
+          }
+        case _HazardKind.wall:
+          h.x -= move * 0.95;
+          final mid = _wallGap(h);
+          if (!h.hit && (planeX - h.x).abs() < 34 * _unit + planeLength * 0.3 && (planeY - mid).abs() > h.size / 2 && flying && invulnerable <= 0) {
+            h.hit = true;
+            flash = math.max(flash, 0.6);
+            _hazardHit('Mur d\'orage');
+          }
         case _HazardKind.drone:
           h.x -= move + 110 * _unit * dt;
           h.y = h.size + math.sin(h.age * 2.6 + h.phase) * 40 * _unit;
@@ -10512,6 +10839,10 @@ class ChachaGame extends FlameGame {
     _hazards.removeWhere((h) => h.x < -140 * _unit || (h.kind == _HazardKind.drone && h.hit));
   }
 
+  /// La hauteur de la pointe de la tornade, et le milieu du passage dans le mur d'orage.
+  double _twisterTip(_Hazard h) => h.y + math.sin(h.age * 1.3 + h.phase) * h.size;
+  double _wallGap(_Hazard h) => h.y + math.sin(h.age * 0.8 + h.phase) * _h * 0.05;
+
   void _hazardHit(String why) {
     if (_finaleT >= 0) return _finaleJolt(why);
     _hazardStreak = 0;
@@ -10526,6 +10857,8 @@ class ChachaGame extends FlameGame {
       _HazardKind.drone => (h.y - planeY).abs() < 70 * _unit,
       _HazardKind.strike => (planeY - h.y).abs() < 60 * _unit || (planeY - (h.y + h.size)).abs() < 60 * _unit,
       _HazardKind.smoke => (planeY - h.y).abs() < 50 * _unit,
+      _HazardKind.twister => (planeY - _twisterTip(h)).abs() < 50 * _unit,
+      _HazardKind.wall => true,
     };
     if (close) {
       score += 50;
@@ -10550,6 +10883,7 @@ class ChachaGame extends FlameGame {
 
   void _drawHazards(Canvas canvas, Size s) {
     for (final h in _hazards) {
+      if (_d3 != null) break;
       switch (h.kind) {
         case _HazardKind.strike:
           _drawStrike(canvas, h);
@@ -10557,6 +10891,21 @@ class ChachaGame extends FlameGame {
           _drawSmoke(canvas, h);
         case _HazardKind.drone:
           _drawDrone(canvas, h);
+        case _HazardKind.twister:
+          final tip = _twisterTip(h);
+          for (var i = 0; i < 16; i++) {
+            final k = i / 15, w = (12 + 70 * (1 - k)) * _unit;
+            canvas.drawOval(
+              Rect.fromCenter(center: Offset(h.x + math.sin(h.age * 5 + i * 0.6) * 9 * _unit, tip * k), width: w, height: 18 * _unit),
+              Paint()..color = Color.fromRGBO(70, 74, 84, 0.55),
+            );
+          }
+        case _HazardKind.wall:
+          final mid = _wallGap(h), p = Paint()..color = const Color(0xDD23262E);
+          for (var i = 0; i < 9; i++) {
+            final up = i.isEven, y = mid + (up ? -1 : 1) * (h.size / 2 + (30 + (i ~/ 2) * 46) * _unit);
+            canvas.drawCircle(Offset(h.x + math.sin(i * 2.3) * 22 * _unit, y), 46 * _unit, p);
+          }
       }
     }
     if (_smokeVeil > 0) {

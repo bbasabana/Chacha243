@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../game/chacha_game.dart';
 import '../theme/chacha_colors.dart';
+import '../trois_d/vues.dart';
 import 'passenger_art.dart';
 
 /// Le petit écran de bord : la cabine vue depuis l'avant, les passagers, l'hôtesse dans l'allée.
@@ -21,6 +22,7 @@ class CabinCameraView extends StatefulWidget {
 
 class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProviderStateMixin {
   late final _clock = AnimationController(vsync: this, duration: const Duration(seconds: 8))..repeat();
+  final _temps = Stopwatch()..start();
 
   @override
   void dispose() {
@@ -55,7 +57,14 @@ class _CabinCameraViewState extends State<CabinCameraView> with SingleTickerProv
               children: [
                 IgnorePointer(
                   child: RepaintBoundary(
-                    child: CustomPaint(painter: _CabinPainter(_clock, widget.shot.seat, widget.fill)),
+                    child: CustomPaint(
+                      painter: Vues3D.pret
+                          ? VuePainter(
+                              (c, z) => Vues3D.cabine(c, z, _temps.elapsedMilliseconds / 1000, plein: widget.fill, parle: widget.shot.seat),
+                              repaint: _clock,
+                            )
+                          : _CabinPainter(_clock, widget.shot.seat, widget.fill),
+                    ),
                   ),
                 ),
                 // La publicité de bord, en bas de l'écran de la cabine : deux marques à tour de rôle.

@@ -18,7 +18,7 @@ import 'checkpoint.dart';
 class Telemetry {
   Telemetry._();
 
-  static const _url = 'https://waddiel.pro/api/v1/chacha';
+  static const _url = String.fromEnvironment('SERVEUR', defaultValue: 'https://waddiel.pro/api/v1/chacha');
   static const _version = '1.0.0';
   static const _channel = MethodChannel('chacha243/device');
   static const _keptId = 'chacha243.pilot_id';
@@ -440,25 +440,7 @@ class Telemetry {
     } catch (_) {}
   }
 
-  /// True once when the server knows of a donation this pilot made and the phone did not thank for yet.
-  static Future<bool> newGift() async {
-    try {
-      final id = await _playerId();
-      final r = await _http
-          .get(Uri.parse('$_url?id=${Uri.encodeQueryComponent(id)}'))
-          .timeout(const Duration(seconds: 6));
-      if (r.statusCode != 200) return false;
-      final gifts = ((jsonDecode(r.body) as Map<String, dynamic>)['gifts'] as num?)?.toInt() ?? 0;
-      final p = await SharedPreferences.getInstance();
-      if (gifts <= (p.getInt('chacha243.gifts') ?? 0)) return false;
-      await p.setInt('chacha243.gifts', gifts);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// The phone's id, for the donation link: the dashboard shows which pilot gave.
+  /// L'identifiant de ce téléphone, pour les duels.
   static Future<String> playerId() => _playerId();
 
   static const _pilotNo = 'chacha243.pilot_no';

@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/aircraft_types.dart';
 
-/// La version App Store : ni don, ni championnat à prix, ni enjeu, ni lien vers une autre boutique (règles d'Apple).
+/// La version App Store : ni championnat à prix, ni enjeu, ni lien vers une autre boutique (règles d'Apple).
 bool get appStoreRules => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
 /// Le jeu se joue couché. Un iPad tenu debout mettrait une appli verrouillée en paysage dans une bande :

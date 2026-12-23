@@ -49,6 +49,10 @@
         <meta-data
             android:name="io.flutter.embedding.android.ImpellerBackend"
             android:value="opengles" />
+        <!-- La 3D du vol, dessinée par Flutter lui-même. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableFlutterGPU"
+            android:value="true" />
         <!-- Play Games : le joueur est connecté tout seul, sans clic, avec son compte Google Play Jeux. -->
         <meta-data
             android:name="com.google.android.gms.games.APP_ID"

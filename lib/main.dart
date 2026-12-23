@@ -28,6 +28,8 @@ Future<void> main() async {
   lockLandscape();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runApp(const _Boot());
+  // Les décors 3D se préparent pendant l'accueil : ils sont là quand le vol commence.
+  Future.delayed(const Duration(milliseconds: 150), Decor3D.prepare);
   await loadProfile();
   await Onboarding.load();
   // Réinstallé ? Le nom du pilote et son point de reprise reviennent depuis le serveur.
